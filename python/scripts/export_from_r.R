@@ -1,0 +1,47 @@
+# Export missr's datasets from the R package for the Python port, and record
+# the R package's results on them as reference values for the Python tests.
+#
+# Needs the R packages norm, tibble and jsonlite. Run from the repo root:
+#   Rscript python/scripts/export_from_r.R r python/src/missr/data python/scripts/out
+# then rebuild python/tests/r_reference.json from out/reference.json with
+#   python python/scripts/compact_reference.py python/scripts/out/reference.json python/tests/r_reference.json
+args <- commandArgs(TRUE); rdir <- args[1]; out <- args[2]; refdir <- args[3]
+for (f in list.files(file.path(rdir, "data"), full.names = TRUE)) load(f)
+fmt <- function(d) { d[] <- lapply(d, function(x) if (is.double(x)) ifelse(is.na(x), NA, sprintf("%.17g", x)) else x); d }
+for (f in c("animalhealth","companydata","healthcheck","pollutionlevels","testscores")) {
+  write.csv(fmt(get(f)), file.path(out, paste0(f, ".csv")), row.names = FALSE, na = "")
+}
+b <- missr_benchmarks
+# different sources have different columns: write one file per source
+dir.create(refdir, showWarnings = FALSE, recursive = TRUE)
+for (src in unique(b$source)) {
+  ids <- b$id[b$source == src]
+  parts <- lapply(which(b$source == src), function(i) data.frame(id = b$id[i], fmt(b$data[[i]]), check.names = FALSE))
+  write.csv(do.call(rbind, parts), gzfile(file.path(out, paste0("benchmarks_", src, ".csv.gz"))), row.names = FALSE, na = "")
+}
+meta <- lapply(seq_len(nrow(b)), function(i) list(id = b$id[i], mechanism = b$mechanism[i], source = b$source[i],
+  gappy = b$gappy[i], rule = b$rule[i], seed = b$seed[i], instrument = as.list(b$instrument[[i]]),
+  columns = names(b$data[[i]])))
+writeLines(jsonlite::toJSON(meta, auto_unbox = TRUE, pretty = TRUE, digits = NA), file.path(out, "benchmarks.json"))
+
+# Reference results from the R implementation
+for (f in list.files(file.path(rdir, "R"), full.names = TRUE)) source(f)
+ref_one <- function(d, inst) {
+  m <- suppressWarnings(mcar(d)); a <- mar(d, instrument = inst)
+  r <- suppressWarnings(missr(d, instrument = inst))
+  list(mcar = list(statistic = m$statistic, df = m$degrees_freedom, p = m$p_value, patterns = m$missing_patterns),
+       mar = list(result = a$overall$result, verdict = a$verdict, tests = as.data.frame(a$tests), candidates = as.data.frame(a$candidates)),
+       missr = list(mechanism = r$mechanism, verdict = r$verdict))
+}
+ex <- list(
+  pollutionlevels = ref_one(pollutionlevels, NULL), healthcheck = ref_one(healthcheck, NULL),
+  animalhealth = ref_one(animalhealth, NULL), companydata = ref_one(companydata, NULL),
+  companydata_inst = ref_one(companydata, c(employees = "employees_last_year")))
+bench <- lapply(seq_len(nrow(b)), function(i) list(id = b$id[i],
+  plain = ref_one(b$data[[i]], NULL), inst = ref_one(b$data[[i]], b$instrument[[i]])))
+writeLines(jsonlite::toJSON(list(examples = ex, benchmarks = bench), auto_unbox = TRUE, digits = NA, na = "null"), file.path(refdir, "reference.json"))
+# printed outputs for formatting comparison
+sink(file.path(refdir, "printed.txt"))
+print(missr(healthcheck)); cat("=====\n"); print(missr(companydata, instrument = c(employees = "employees_last_year")), verbose = TRUE)
+cat("=====\n"); print(mar(companydata)); cat("=====\n"); print(mcar(pollutionlevels, verbose = TRUE)); cat("=====\n"); print(missr(pollutionlevels))
+sink()

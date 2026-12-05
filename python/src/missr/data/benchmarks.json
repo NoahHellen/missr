@@ -1,0 +1,728 @@
+[
+  {
+    "id": "mcar_quakes_01",
+    "mechanism": "MCAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 30% missing, every row equally likely",
+    "seed": 20262216,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mcar_quakes_02",
+    "mechanism": "MCAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 30% missing, every row equally likely",
+    "seed": 20262217,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mcar_quakes_03",
+    "mechanism": "MCAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 20% missing, every row equally likely",
+    "seed": 20262226,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mcar_quakes_04",
+    "mechanism": "MCAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 20% missing, every row equally likely",
+    "seed": 20262227,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mcar_quakes_05",
+    "mechanism": "MCAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 30% missing, every row equally likely",
+    "seed": 20262236,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mcar_quakes_06",
+    "mechanism": "MCAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 30% missing, every row equally likely",
+    "seed": 20262237,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mcar_quakes_07",
+    "mechanism": "MCAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 40% missing, every row equally likely",
+    "seed": 20262246,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mcar_quakes_08",
+    "mechanism": "MCAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 40% missing, every row equally likely",
+    "seed": 20262247,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mcar_Boston_09",
+    "mechanism": "MCAR",
+    "source": "Boston",
+    "gappy": "medv",
+    "rule": "`medv`: about 30% missing, every row equally likely",
+    "seed": 20262256,
+    "instrument": {
+      "medv": "rm"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mcar_Boston_10",
+    "mechanism": "MCAR",
+    "source": "Boston",
+    "gappy": "medv",
+    "rule": "`medv`: about 30% missing, every row equally likely",
+    "seed": 20262257,
+    "instrument": {
+      "medv": "rm"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mcar_Boston_11",
+    "mechanism": "MCAR",
+    "source": "Boston",
+    "gappy": "nox",
+    "rule": "`nox`: about 30% missing, every row equally likely",
+    "seed": 20262266,
+    "instrument": {
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mcar_Boston_12",
+    "mechanism": "MCAR",
+    "source": "Boston",
+    "gappy": "nox",
+    "rule": "`nox`: about 30% missing, every row equally likely",
+    "seed": 20262267,
+    "instrument": {
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mcar_Boston_13",
+    "mechanism": "MCAR",
+    "source": "Boston",
+    "gappy": "lstat",
+    "rule": "`lstat`: about 25% missing, every row equally likely",
+    "seed": 20262276,
+    "instrument": {
+      "lstat": "medv"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mcar_Boston_14",
+    "mechanism": "MCAR",
+    "source": "Boston",
+    "gappy": "lstat",
+    "rule": "`lstat`: about 25% missing, every row equally likely",
+    "seed": 20262277,
+    "instrument": {
+      "lstat": "medv"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mcar_Boston_15",
+    "mechanism": "MCAR",
+    "source": "Boston",
+    "gappy": "medv, nox",
+    "rule": "`medv` and `nox`: about 20% missing, every row equally likely",
+    "seed": 20262286,
+    "instrument": {
+      "medv": "rm",
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mcar_Boston_16",
+    "mechanism": "MCAR",
+    "source": "Boston",
+    "gappy": "medv, nox",
+    "rule": "`medv` and `nox`: about 20% missing, every row equally likely",
+    "seed": 20262287,
+    "instrument": {
+      "medv": "rm",
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mcar_nlschools_17",
+    "mechanism": "MCAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 30% missing, every row equally likely",
+    "seed": 20262296,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mcar_nlschools_18",
+    "mechanism": "MCAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 30% missing, every row equally likely",
+    "seed": 20262297,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mcar_nlschools_19",
+    "mechanism": "MCAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 20% missing, every row equally likely",
+    "seed": 20262306,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mcar_nlschools_20",
+    "mechanism": "MCAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 20% missing, every row equally likely",
+    "seed": 20262307,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mar_quakes_01",
+    "mechanism": "MAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 30% missing, logistic in `depth` (slope 2 per SD)",
+    "seed": 20263216,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mar_quakes_02",
+    "mechanism": "MAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 30% missing, logistic in `depth` (slope 2 per SD)",
+    "seed": 20263217,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mar_quakes_03",
+    "mechanism": "MAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 20% missing, logistic in `long` (slope 2 per SD)",
+    "seed": 20263226,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mar_quakes_04",
+    "mechanism": "MAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 20% missing, logistic in `long` (slope 2 per SD)",
+    "seed": 20263227,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mar_quakes_05",
+    "mechanism": "MAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 30% missing, logistic in `depth` (slope 2 per SD)",
+    "seed": 20263236,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mar_quakes_06",
+    "mechanism": "MAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 30% missing, logistic in `depth` (slope 2 per SD)",
+    "seed": 20263237,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mar_quakes_07",
+    "mechanism": "MAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 40% missing, logistic in `lat` (slope 2 per SD)",
+    "seed": 20263246,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mar_quakes_08",
+    "mechanism": "MAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 40% missing, logistic in `lat` (slope 2 per SD)",
+    "seed": 20263247,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mar_Boston_09",
+    "mechanism": "MAR",
+    "source": "Boston",
+    "gappy": "medv",
+    "rule": "`medv`: about 30% missing, logistic in `crim` (slope 2 per SD)",
+    "seed": 20263256,
+    "instrument": {
+      "medv": "rm"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mar_Boston_10",
+    "mechanism": "MAR",
+    "source": "Boston",
+    "gappy": "medv",
+    "rule": "`medv`: about 30% missing, logistic in `crim` (slope 2 per SD)",
+    "seed": 20263257,
+    "instrument": {
+      "medv": "rm"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mar_Boston_11",
+    "mechanism": "MAR",
+    "source": "Boston",
+    "gappy": "nox",
+    "rule": "`nox`: about 30% missing, logistic in `tax` (slope 2 per SD)",
+    "seed": 20263266,
+    "instrument": {
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mar_Boston_12",
+    "mechanism": "MAR",
+    "source": "Boston",
+    "gappy": "nox",
+    "rule": "`nox`: about 30% missing, logistic in `tax` (slope 2 per SD)",
+    "seed": 20263267,
+    "instrument": {
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mar_Boston_13",
+    "mechanism": "MAR",
+    "source": "Boston",
+    "gappy": "lstat",
+    "rule": "`lstat`: about 25% missing, logistic in `age` (slope 2 per SD)",
+    "seed": 20263276,
+    "instrument": {
+      "lstat": "medv"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mar_Boston_14",
+    "mechanism": "MAR",
+    "source": "Boston",
+    "gappy": "lstat",
+    "rule": "`lstat`: about 25% missing, logistic in `age` (slope 2 per SD)",
+    "seed": 20263277,
+    "instrument": {
+      "lstat": "medv"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mar_Boston_15",
+    "mechanism": "MAR",
+    "source": "Boston",
+    "gappy": "medv, nox",
+    "rule": "`medv` and `nox`: about 20% missing, logistic in `crim` / `tax` (slope 2 per SD)",
+    "seed": 20263286,
+    "instrument": {
+      "medv": "rm",
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mar_Boston_16",
+    "mechanism": "MAR",
+    "source": "Boston",
+    "gappy": "medv, nox",
+    "rule": "`medv` and `nox`: about 20% missing, logistic in `crim` / `tax` (slope 2 per SD)",
+    "seed": 20263287,
+    "instrument": {
+      "medv": "rm",
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mar_nlschools_17",
+    "mechanism": "MAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 30% missing, logistic in `SES` (slope 2 per SD)",
+    "seed": 20263296,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mar_nlschools_18",
+    "mechanism": "MAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 30% missing, logistic in `SES` (slope 2 per SD)",
+    "seed": 20263297,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mar_nlschools_19",
+    "mechanism": "MAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 20% missing, logistic in `GS` (slope 2 per SD)",
+    "seed": 20263306,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mar_nlschools_20",
+    "mechanism": "MAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 20% missing, logistic in `GS` (slope 2 per SD)",
+    "seed": 20263307,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mnar_quakes_01",
+    "mechanism": "MNAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 30% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264216,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mnar_quakes_02",
+    "mechanism": "MNAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 30% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264217,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mnar_quakes_03",
+    "mechanism": "MNAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 20% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264226,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mnar_quakes_04",
+    "mechanism": "MNAR",
+    "source": "quakes",
+    "gappy": "mag",
+    "rule": "`mag`: about 20% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264227,
+    "instrument": {
+      "mag": "stations"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mnar_quakes_05",
+    "mechanism": "MNAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 30% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264236,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mnar_quakes_06",
+    "mechanism": "MNAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 30% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264237,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mnar_quakes_07",
+    "mechanism": "MNAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 40% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264246,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mnar_quakes_08",
+    "mechanism": "MNAR",
+    "source": "quakes",
+    "gappy": "stations",
+    "rule": "`stations`: about 40% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264247,
+    "instrument": {
+      "stations": "mag"
+    },
+    "columns": ["lat", "long", "depth", "mag", "stations"]
+  },
+  {
+    "id": "mnar_Boston_09",
+    "mechanism": "MNAR",
+    "source": "Boston",
+    "gappy": "medv",
+    "rule": "`medv`: about 30% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264256,
+    "instrument": {
+      "medv": "rm"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mnar_Boston_10",
+    "mechanism": "MNAR",
+    "source": "Boston",
+    "gappy": "medv",
+    "rule": "`medv`: about 30% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264257,
+    "instrument": {
+      "medv": "rm"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mnar_Boston_11",
+    "mechanism": "MNAR",
+    "source": "Boston",
+    "gappy": "nox",
+    "rule": "`nox`: about 30% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264266,
+    "instrument": {
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mnar_Boston_12",
+    "mechanism": "MNAR",
+    "source": "Boston",
+    "gappy": "nox",
+    "rule": "`nox`: about 30% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264267,
+    "instrument": {
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mnar_Boston_13",
+    "mechanism": "MNAR",
+    "source": "Boston",
+    "gappy": "lstat",
+    "rule": "`lstat`: about 25% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264276,
+    "instrument": {
+      "lstat": "medv"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mnar_Boston_14",
+    "mechanism": "MNAR",
+    "source": "Boston",
+    "gappy": "lstat",
+    "rule": "`lstat`: about 25% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264277,
+    "instrument": {
+      "lstat": "medv"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mnar_Boston_15",
+    "mechanism": "MNAR",
+    "source": "Boston",
+    "gappy": "medv, nox",
+    "rule": "`medv` and `nox`: about 20% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264286,
+    "instrument": {
+      "medv": "rm",
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mnar_Boston_16",
+    "mechanism": "MNAR",
+    "source": "Boston",
+    "gappy": "medv, nox",
+    "rule": "`medv` and `nox`: about 20% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264287,
+    "instrument": {
+      "medv": "rm",
+      "nox": "dis"
+    },
+    "columns": ["crim", "zn", "indus", "chas", "nox", "rm", "age", "dis", "rad", "tax", "ptratio", "black", "lstat", "medv"]
+  },
+  {
+    "id": "mnar_nlschools_17",
+    "mechanism": "MNAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 30% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264296,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mnar_nlschools_18",
+    "mechanism": "MNAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 30% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264297,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mnar_nlschools_19",
+    "mechanism": "MNAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 20% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264306,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  },
+  {
+    "id": "mnar_nlschools_20",
+    "mechanism": "MNAR",
+    "source": "nlschools",
+    "gappy": "lang",
+    "rule": "`lang`: about 20% missing, logistic in the value itself (slope 2 per SD)",
+    "seed": 20264307,
+    "instrument": {
+      "lang": "IQ"
+    },
+    "columns": ["lang", "IQ", "GS", "SES", "COMB"]
+  }
+]

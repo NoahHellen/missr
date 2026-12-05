@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "missr"
+version = "2.1.0"
+description = "Test missing data mechanisms (MCAR, MAR, MNAR) with plain-English verdicts."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Noah William Trelawny Hellen", email = "noahhellen@gmail.com" }]
+keywords = ["missing data", "MCAR", "MAR", "MNAR", "Little's test", "statistics"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=1.5",
+    "scipy>=1.10",
+]
+
+[project.urls]
+Homepage = "https://github.com/NoahHellen/missr"
+Documentation = "https://noahhellen.github.io/missr/"
+Issues = "https://github.com/NoahHellen/missr/issues"
+"R package" = "https://cran.r-project.org/package=missr"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "src"]
+addopts = "--doctest-modules"

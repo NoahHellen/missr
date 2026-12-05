@@ -1,0 +1,71 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from missr import McarResult, mcar
+from missr._mcar import data_matrix
+
+
+def test_accepts_a_data_frame_only():
+    with pytest.raises(TypeError, match="Expected a data frame"):
+        mcar([1, 2])
+    with pytest.raises(TypeError, match="Expected a data frame"):
+        mcar(np.array([[1.0, np.nan]]))
+
+
+def test_accepts_data_with_missing_values_only(data):
+    with pytest.raises(ValueError, match="There is no missing data in this dataset."):
+        mcar(data["testscores"])
+
+
+def test_checks_alpha_and_verbose(data):
+    with pytest.raises(ValueError, match="`alpha`"):
+        mcar(data["pollutionlevels"], alpha=2)
+    with pytest.raises(ValueError, match="`verbose`"):
+        mcar(data["pollutionlevels"], verbose=None)
+
+
+def test_warns_about_encoding_text_columns(data):
+    with pytest.warns(UserWarning, match="Non-numeric columns encoded as integers"):
+        mcar(data["animalhealth"])
+
+
+def test_data_matrix_and_patterns(data):
+    y, encoded = data_matrix(data["pollutionlevels"])
+    assert y.shape[1] == 4
+    assert not encoded
+    np.testing.assert_array_equal(np.isnan(y), data["pollutionlevels"].isna().to_numpy())
+    assert mcar(data["pollutionlevels"]).missing_patterns == 2
+
+
+def test_calculates_correct_statistics(data):
+    out = mcar(data["pollutionlevels"])
+    assert isinstance(out, McarResult)
+    assert out.statistic == pytest.approx(1.4909763, rel=1e-7)
+    assert out.degrees_freedom == 3
+    assert out.p_value == pytest.approx(0.684354552, rel=1e-7)
+
+
+def test_plain_english_verdict(data):
+    assert mcar(data["pollutionlevels"]).verdict.startswith("No evidence against MCAR")
+    assert mcar(data["healthcheck"]).verdict.startswith("Evidence the data are not MCAR")
+
+
+def test_verbose_only_changes_printing(data):
+    quiet = mcar(data["pollutionlevels"])
+    loud = mcar(data["pollutionlevels"], verbose=True)
+    assert quiet.p_value == loud.p_value
+    assert "verbose=True" in str(quiet)
+    assert "Little's MCAR test" in str(loud)
+    assert "Little's MCAR test" in quiet.summary(verbose=True)
+
+
+def test_logical_columns_are_not_warned_about():
+    rng = np.random.default_rng(1)
+    d = pd.DataFrame({"x": rng.normal(size=100), "flag": rng.random(100) > 0.5})
+    d.loc[:9, "x"] = np.nan
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mcar(d)
