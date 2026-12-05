@@ -5,6 +5,12 @@ use published tests of MAR against MNAR (Wang, Lu & Liu 2023; Breunig 2019),
 and all three functions now return result objects with plain-English
 verdicts. The changes are listed in NEWS.md.
 
+## Test environments
+
+* local macOS (aarch64), R 4.6.2
+* GitHub Actions: macOS, Windows and Ubuntu (R release), Ubuntu (R devel and
+  oldrel-1)
+
 ## R CMD check results
 
 0 errors | 0 warnings | 0 notes
