@@ -1,11 +1,13 @@
 # missr <img src="r/man/figures/logo.png" align="right" height="138" alt="missr logo" />
 
 [![CRAN status](https://www.r-pkg.org/badges/version/missr)](https://cran.r-project.org/package=missr)
-[![Total downloads](https://cranlogs.r-pkg.org/badges/grand-total/missr?color=blue)](https://r-pkg.org/pkg/missr)
-[![Monthly downloads](https://cranlogs.r-pkg.org/badges/last-month/missr?color=blue)](https://r-pkg.org/pkg/missr)
+[![CRAN total downloads](https://cranlogs.r-pkg.org/badges/grand-total/missr?color=blue&label=CRAN%20downloads)](https://r-pkg.org/pkg/missr)
+[![CRAN monthly downloads](https://cranlogs.r-pkg.org/badges/last-month/missr?color=blue&label=CRAN%20downloads)](https://r-pkg.org/pkg/missr)
 [![R-CMD-check](https://github.com/NoahHellen/missr/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/NoahHellen/missr/actions/workflows/R-CMD-check.yaml)
 [![Codecov test coverage](https://codecov.io/gh/NoahHellen/missr/graph/badge.svg)](https://app.codecov.io/gh/NoahHellen/missr)
 [![PyPI](https://img.shields.io/pypi/v/missr?color=blue)](https://pypi.org/project/missr/)
+[![PyPI total downloads](https://img.shields.io/pepy/dt/missr?label=PyPI%20downloads&color=blue)](https://pepy.tech/project/missr)
+[![PyPI monthly downloads](https://img.shields.io/pypi/dm/missr?label=PyPI%20downloads&color=blue)](https://pypistats.org/packages/missr)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](https://pypi.org/project/missr/)
 [![python-tests](https://github.com/NoahHellen/missr/actions/workflows/python-tests.yaml/badge.svg)](https://github.com/NoahHellen/missr/actions/workflows/python-tests.yaml)
 
