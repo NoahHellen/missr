@@ -114,7 +114,8 @@ build_design <- function(data, cols, spline_df = 0) {
       if (!is.null(b)) {
         colnames(b) <- paste0(col, "_ns", seq_len(ncol(b)))
         parts[[col]] <- matrix(
-          as.numeric(b), nrow = n, dimnames = list(NULL, colnames(b))
+          as.numeric(b),
+          nrow = n, dimnames = list(NULL, colnames(b))
         )
       } else {
         parts[[col]] <- matrix(x, ncol = 1, dimnames = list(NULL, col))
