@@ -58,7 +58,7 @@ jobs:
             ${{ runner.os }}-
 
       - name: Style
-        run: styler::style_pkg()
+        run: styler::style_pkg("r")
         shell: Rscript {0}
 
       - name: Commit and push changes

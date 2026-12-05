@@ -1,0 +1,17 @@
+^renv$
+^renv\.lock$
+^missr\.Rproj$
+^\.Rproj\.user$
+^\.pre-commit-config\.yaml$
+^_pkgdown\.yml$
+^docs$
+^pkgdown$
+^\.github$
+^README\.Rmd$
+^cran-comments\.md$
+^revdep$
+^data-raw$
+^LICENSE\.md$
+^CRAN-SUBMISSION$
+^simulations$
+^favicon$
