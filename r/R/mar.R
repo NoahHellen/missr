@@ -24,6 +24,12 @@
 #' same measurement taken earlier or from another source. If your data has
 #' none, consider adding one. False alarms stay rare either way.
 #'
+#' **Small datasets.** The tests rely on large-sample approximations. In
+#' missr's release checks with around 500 rows and many columns, the
+#' false-alarm rate came out slightly above `alpha` (up to about 7.8% at
+#' `alpha = 0.05`), and the catch rate for clear MNAR with an instrument
+#' slightly below 95%. With fewer rows, treat borderline p-values with care.
+#'
 #' @details
 #' **Why MAR needs an assumption to test.** Data are MAR when whether a value
 #' is missing depends only on values that were recorded. Data are MNAR when

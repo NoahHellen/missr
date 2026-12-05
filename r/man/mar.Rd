@@ -58,6 +58,12 @@ instrument is a fully recorded column that is linked to the column with
 gaps but does not itself affect whether values go missing, such as the
 same measurement taken earlier or from another source. If your data has
 none, consider adding one. False alarms stay rare either way.
+
+\strong{Small datasets.} The tests rely on large-sample approximations. In
+missr's release checks with around 500 rows and many columns, the
+false-alarm rate came out slightly above \code{alpha} (up to about 7.8\% at
+\code{alpha = 0.05}), and the catch rate for clear MNAR with an instrument
+slightly below 95\%. With fewer rows, treat borderline p-values with care.
 }
 \details{
 \strong{Why MAR needs an assumption to test.} Data are MAR when whether a value
