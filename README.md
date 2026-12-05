@@ -16,6 +16,17 @@ random (MNAR).
 install.packages("missr")
 ```
 
+missr is also available for Python, with the same tests and verdicts:
+
+```sh
+uv add missr   # or: pip install missr
+```
+
+```python
+from missr import missr
+missr(df)
+```
+
 ## Use
 
 Give `missr()` a data frame with missing values:
@@ -51,4 +62,5 @@ run the individual tests with `mcar()` and `mar()`.
 ## Learn more
 
 - [Website and full documentation](https://noahhellen.github.io/missr/)
-- The package source lives in [`r/`](r/).
+- The R package source lives in [`r/`](r/), and the Python package in
+  [`python/`](python/).
