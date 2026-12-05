@@ -10,8 +10,8 @@
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Test Missing Data Mechanisms (MCAR, MAR, MNAR)">
-<meta name="description" content="Test whether missing data are missing completely at random (MCAR), missing at random (MAR), or missing not at random (MNAR), with plain-English verdicts. MCAR is tested with Little's test (Little 1988) &lt;doi:10.1080/01621459.1988.10478722&gt;. MAR and MNAR cannot be told apart from the data alone, so the MAR tests rest on stated assumptions: a logistic missingness model for the score test of Wang, Lu and Liu (2023) &lt;doi:10.1111/biom.13666&gt;, and optionally a user-named instrumental variable after Breunig (2019) &lt;doi:10.1080/07350015.2017.1302879&gt;. Includes benchmark datasets with known missing data mechanisms.">
-<meta property="og:description" content="Test whether missing data are missing completely at random (MCAR), missing at random (MAR), or missing not at random (MNAR), with plain-English verdicts. MCAR is tested with Little's test (Little 1988) &lt;doi:10.1080/01621459.1988.10478722&gt;. MAR and MNAR cannot be told apart from the data alone, so the MAR tests rest on stated assumptions: a logistic missingness model for the score test of Wang, Lu and Liu (2023) &lt;doi:10.1111/biom.13666&gt;, and optionally a user-named instrumental variable after Breunig (2019) &lt;doi:10.1080/07350015.2017.1302879&gt;. Includes benchmark datasets with known missing data mechanisms.">
+<meta name="description" content="Test whether missing data are missing completely at random (MCAR), missing at random (MAR), or missing not at random (MNAR), with plain-English verdicts. MCAR is tested with Little's test (Little 1988) &lt;doi:10.1080/01621459.1988.10478722&gt;. MAR and MNAR cannot be told apart from the data alone, so the MAR tests rest on stated assumptions: a logistic missingness model for the score test of Wang, Lu and Liu (2023) &lt;doi:10.1111/biom.13666&gt;, and optionally a user-named instrumental variable after Breunig (2019) &lt;doi:10.1080/07350015.2017.1302879&gt;. A single function runs both checks and reports which mechanism the data are most consistent with. Includes benchmark datasets with known missing data mechanisms.">
+<meta property="og:description" content="Test whether missing data are missing completely at random (MCAR), missing at random (MAR), or missing not at random (MNAR), with plain-English verdicts. MCAR is tested with Little's test (Little 1988) &lt;doi:10.1080/01621459.1988.10478722&gt;. MAR and MNAR cannot be told apart from the data alone, so the MAR tests rest on stated assumptions: a logistic missingness model for the score test of Wang, Lu and Liu (2023) &lt;doi:10.1111/biom.13666&gt;, and optionally a user-named instrumental variable after Breunig (2019) &lt;doi:10.1080/07350015.2017.1302879&gt;. A single function runs both checks and reports which mechanism the data are most consistent with. Includes benchmark datasets with known missing data mechanisms.">
 <meta property="og:image" content="https://noahhellen.github.io/missr/logo.png">
 </head>
 <body>
@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="index.html">missr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -63,6 +63,8 @@
 <p>missr tests how your data went missing, and tells you in plain English:</p>
 <ul>
 <li>
+<code><a href="reference/missr.html">missr()</a></code>: one call that runs the tests below and reports whether the data are consistent with MCAR, MAR or MNAR.</li>
+<li>
 <code><a href="reference/mcar.html">mcar()</a></code>: are the data missing completely at random (MCAR)?</li>
 <li>
 <code><a href="reference/mar.html">mar()</a></code> / <code><a href="reference/mnar.html">mnar()</a></code>: are the data missing at random (MAR), or is there evidence they are missing not at random (MNAR)? Both names run the same tests.</li>
@@ -85,7 +87,23 @@
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/NoahHellen/missr" class="external-link">missr</a></span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="reference/mcar.html">mcar</a></span><span class="op">(</span><span class="va">healthcheck</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/missr.html">missr</a></span><span class="op">(</span><span class="va">healthcheck</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Not MCAR, consistent with MAR: the recorded values differ between rows with</span></span>
+<span><span class="co">#&gt; and without missing values, but there is no evidence of MNAR (this does not</span></span>
+<span><span class="co">#&gt; prove MAR).</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt;   MCAR (Little's test): not MCAR (p = 0.029)</span></span>
+<span><span class="co">#&gt;   MNAR (score test):    no evidence of MNAR (smallest adjusted p = 0.31)</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; Tip: this check is much more reliable with an instrument: a fully recorded</span></span>
+<span><span class="co">#&gt;   column linked to the column with gaps that doesn't affect whether it is</span></span>
+<span><span class="co">#&gt;   missing (e.g. the same measurement from last year).</span></span>
+<span><span class="co">#&gt;   No candidate for `rbc`: consider adding one to your data.</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; For the statistics behind this, use verbose = TRUE.</span></span></code></pre></div>
+<p><code><a href="reference/missr.html">missr()</a></code> runs <code><a href="reference/mcar.html">mcar()</a></code> and <code><a href="reference/mar.html">mar()</a></code> for you. You can also call them on their own:</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/mcar.html">mcar</a></span><span class="op">(</span><span class="va">healthcheck</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Evidence the data are not MCAR: the recorded values differ between rows with and without missing values.</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; For the statistics behind this, use verbose = TRUE.</span></span>
@@ -100,21 +118,30 @@
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; For the statistics behind this, use verbose = TRUE.</span></span></code></pre></div>
 <p><code>companydata</code> is MNAR: firms with fewer employees tend to leave <code>employees</code> blank. On its own, <code><a href="reference/mar.html">mar()</a></code> can miss this, so it suggests an <em>instrument</em>:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="reference/mar.html">mar</a></span><span class="op">(</span><span class="va">companydata</span><span class="op">)</span></span>
-<span><span class="co">#&gt; No evidence of MNAR: the data are consistent with MAR (this does not prove MAR).</span></span>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/missr.html">missr</a></span><span class="op">(</span><span class="va">companydata</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Not MCAR, consistent with MAR: the recorded values differ between rows with</span></span>
+<span><span class="co">#&gt; and without missing values, but there is no evidence of MNAR (this does not</span></span>
+<span><span class="co">#&gt; prove MAR).</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt;   MCAR (Little's test): not MCAR (p &lt; 0.001)</span></span>
+<span><span class="co">#&gt;   MNAR (score test):    no evidence of MNAR (smallest adjusted p = 0.84)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Tip: this check is much more reliable with an instrument: a fully recorded</span></span>
 <span><span class="co">#&gt;   column linked to the column with gaps that doesn't affect whether it is</span></span>
 <span><span class="co">#&gt;   missing (e.g. the same measurement from last year).</span></span>
-<span><span class="co">#&gt;   Try: mar(data, instrument = c(employees = "employees_last_year"))</span></span>
+<span><span class="co">#&gt;   Try: missr(data, instrument = c(employees = "employees_last_year"))</span></span>
 <span><span class="co">#&gt;   No candidate for `product_rating`: consider adding one to your data.</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; For the statistics behind this, use verbose = TRUE.</span></span></code></pre></div>
-<p>An instrument is a fully recorded column that is linked to the column with gaps but doesn’t affect whether values go missing. Here, last year’s headcount predicts this year’s, but it’s this year’s size that makes a firm skip the question. Naming it lets <code><a href="reference/mar.html">mar()</a></code> find the MNAR:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="reference/mar.html">mar</a></span><span class="op">(</span><span class="va">companydata</span>, instrument <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>employees <span class="op">=</span> <span class="st">"employees_last_year"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Evidence of MNAR in `employees`: whether a value is missing appears to depend on the missing value itself.</span></span>
+<p>An instrument is a fully recorded column that is linked to the column with gaps but doesn’t affect whether values go missing. Here, last year’s headcount predicts this year’s, but it’s this year’s size that makes a firm skip the question. Naming it lets missr find the MNAR:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/missr.html">missr</a></span><span class="op">(</span><span class="va">companydata</span>, instrument <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>employees <span class="op">=</span> <span class="st">"employees_last_year"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Evidence of MNAR in `employees`: whether a value is missing appears to</span></span>
+<span><span class="co">#&gt; depend on the missing value itself.</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt;   MCAR (Little's test):            not MCAR (p &lt; 0.001)</span></span>
+<span><span class="co">#&gt;   MNAR (score + instrument tests): evidence of MNAR (smallest adjusted p &lt; 0.001)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; For the statistics behind this, use verbose = TRUE.</span></span></code></pre></div>
 <p>If your data has no such column, consider adding one, such as the same measurement from an earlier time or another source.</p>

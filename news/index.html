@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">missr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,18 @@
       <small>Source: <a href="https://github.com/NoahHellen/missr/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="2.1.0" id="missr-210">missr 2.1.0<a class="anchor" aria-label="anchor" href="#missr-210"></a></h2>
+<div class="section level3">
+<h3 id="new-features-2-1-0">New features<a class="anchor" aria-label="anchor" href="#new-features-2-1-0"></a></h3>
+<ul><li>New <code><a href="../reference/missr.html">missr()</a></code>: one call that runs <code><a href="../reference/mcar.html">mcar()</a></code> and <code><a href="../reference/mar.html">mar()</a></code> and reports whether the data are consistent with MCAR, MAR or MNAR, e.g. “Not MCAR, consistent with MAR”. The result’s <code>mechanism</code> element holds <code>"MCAR"</code>, <code>"MAR"</code> or <code>"MNAR"</code>, and the full <code><a href="../reference/mcar.html">mcar()</a></code> and <code><a href="../reference/mar.html">mar()</a></code> results are kept inside it. It takes the same <code>instrument</code>, <code>alpha</code> and <code>verbose</code> arguments as <code><a href="../reference/mar.html">mar()</a></code>.</li>
+<li>With instruments, <code><a href="../reference/missr.html">missr()</a></code> labels 59 of the 60 <code>missr_benchmarks</code> datasets correctly, and the test suite now checks this.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="note-2-1-0">Note<a class="anchor" aria-label="anchor" href="#note-2-1-0"></a></h3>
+<ul><li>2.0.0 was not released to CRAN. Its changes, listed below, are first released in 2.1.0.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="2.0.0" id="missr-200">missr 2.0.0<a class="anchor" aria-label="anchor" href="#missr-200"></a></h2>
 <div class="section level3">

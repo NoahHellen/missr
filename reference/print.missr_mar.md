@@ -5,6 +5,9 @@ Print a missr result
 ## Usage
 
 ``` r
+# S3 method for class 'missr_result'
+print(x, verbose = x$verbose, ...)
+
 # S3 method for class 'missr_mar'
 print(x, verbose = x$verbose, ...)
 
@@ -17,6 +20,7 @@ print(x, verbose = x$verbose, ...)
 - x:
 
   A result from
+  [`missr()`](https://noahhellen.github.io/missr/reference/missr.md),
   [`mar()`](https://noahhellen.github.io/missr/reference/mar.md),
   [`mnar()`](https://noahhellen.github.io/missr/reference/mnar.md) or
   [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md).

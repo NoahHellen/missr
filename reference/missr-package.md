@@ -10,7 +10,9 @@ score test of Wang, Lu and Liu (2023)
 [doi:10.1111/biom.13666](https://doi.org/10.1111/biom.13666) , and
 optionally a user-named instrumental variable after Breunig (2019)
 [doi:10.1080/07350015.2017.1302879](https://doi.org/10.1080/07350015.2017.1302879)
-. Includes benchmark datasets with known missing data mechanisms.
+. A single function runs both checks and reports which mechanism the
+data are most consistent with. Includes benchmark datasets with known
+missing data mechanisms.
 
 ## See also
 

@@ -1,5 +1,32 @@
 # Changelog
 
+## missr 2.1.0
+
+### New features
+
+- New
+  [`missr()`](https://noahhellen.github.io/missr/reference/missr.md):
+  one call that runs
+  [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md) and
+  [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) and
+  reports whether the data are consistent with MCAR, MAR or MNAR,
+  e.g. “Not MCAR, consistent with MAR”. The result’s `mechanism` element
+  holds `"MCAR"`, `"MAR"` or `"MNAR"`, and the full
+  [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md) and
+  [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) results
+  are kept inside it. It takes the same `instrument`, `alpha` and
+  `verbose` arguments as
+  [`mar()`](https://noahhellen.github.io/missr/reference/mar.md).
+- With instruments,
+  [`missr()`](https://noahhellen.github.io/missr/reference/missr.md)
+  labels 59 of the 60 `missr_benchmarks` datasets correctly, and the
+  test suite now checks this.
+
+### Note
+
+- 2.0.0 was not released to CRAN. Its changes, listed below, are first
+  released in 2.1.0.
+
 ## missr 2.0.0
 
 ### Breaking changes

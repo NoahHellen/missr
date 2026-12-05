@@ -24,9 +24,12 @@ without introducing bias.
 
 ## How does missr work?
 
-This package provides three functions to help you categorise the
+This package provides four functions to help you categorise the
 missingness in a dataset:
 
+- [`missr()`](https://noahhellen.github.io/missr/reference/missr.md)
+  runs the tests below in one call and reports whether the data are
+  consistent with MCAR, MAR or MNAR.
 - [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md) tests
   whether the data are MCAR (Little’s test).
 - [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) and
@@ -40,6 +43,40 @@ statistics behind it.
 ``` r
 
 library(missr)
+missr(healthcheck)
+```
+
+    ## Not MCAR, consistent with MAR: the recorded values differ between rows with
+    ## and without missing values, but there is no evidence of MNAR (this does not
+    ## prove MAR).
+    ## 
+    ##   MCAR (Little's test): not MCAR (p = 0.029)
+    ##   MNAR (score test):    no evidence of MNAR (smallest adjusted p = 0.31)
+    ## 
+    ## Tip: this check is much more reliable with an instrument: a fully recorded
+    ##   column linked to the column with gaps that doesn't affect whether it is
+    ##   missing (e.g. the same measurement from last year).
+    ##   No candidate for `rbc`: consider adding one to your data.
+    ## 
+    ## For the statistics behind this, use verbose = TRUE.
+
+``` r
+
+missr(companydata, instrument = c(employees = "employees_last_year"))
+```
+
+    ## Evidence of MNAR in `employees`: whether a value is missing appears to
+    ## depend on the missing value itself.
+    ## 
+    ##   MCAR (Little's test):            not MCAR (p < 0.001)
+    ##   MNAR (score + instrument tests): evidence of MNAR (smallest adjusted p < 0.001)
+    ## 
+    ## For the statistics behind this, use verbose = TRUE.
+
+Or run the tests one at a time:
+
+``` r
+
 mcar(healthcheck)
 ```
 
