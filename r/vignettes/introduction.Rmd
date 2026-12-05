@@ -24,8 +24,9 @@ one can then choose the correct method for handling the missing data without int
 
 ## How does missr work?
 
-This package provides three functions to help you categorise the missingness in a dataset:
+This package provides four functions to help you categorise the missingness in a dataset:
 
+- `missr()` runs the tests below in one call and reports whether the data are consistent with MCAR, MAR or MNAR.
 - `mcar()` tests whether the data are MCAR (Little's test).
 - `mar()` and `mnar()` run the same tests of MAR against MNAR and give the same answer.
 
@@ -34,6 +35,13 @@ Add `verbose = TRUE` to see the statistics behind it.
 
 ```{r}
 library(missr)
+missr(healthcheck)
+missr(companydata, instrument = c(employees = "employees_last_year"))
+```
+
+Or run the tests one at a time:
+
+```{r}
 mcar(healthcheck)
 mar(healthcheck)
 mar(companydata)

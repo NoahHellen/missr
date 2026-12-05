@@ -25,6 +25,8 @@ knitr::opts_chunk$set(
 
 missr tests how your data went missing, and tells you in plain English:
 
+- `missr()`: one call that runs the tests below and reports whether the data
+  are consistent with MCAR, MAR or MNAR.
 - `mcar()`: are the data missing completely at random (MCAR)?
 - `mar()` / `mnar()`: are the data missing at random (MAR), or is there
   evidence they are missing not at random (MNAR)? Both names run the same
@@ -53,6 +55,13 @@ remotes::install_github("NoahHellen/missr")
 ```{r}
 library(missr)
 
+missr(healthcheck)
+```
+
+`missr()` runs `mcar()` and `mar()` for you. You can also call them on their
+own:
+
+```{r}
 mcar(healthcheck)
 
 mar(healthcheck)
@@ -62,16 +71,16 @@ mar(healthcheck)
 blank. On its own, `mar()` can miss this, so it suggests an *instrument*:
 
 ```{r}
-mar(companydata)
+missr(companydata)
 ```
 
 An instrument is a fully recorded column that is linked to the column with
 gaps but doesn't affect whether values go missing. Here, last year's
 headcount predicts this year's, but it's this year's size that makes a firm
-skip the question. Naming it lets `mar()` find the MNAR:
+skip the question. Naming it lets missr find the MNAR:
 
 ```{r}
-mar(companydata, instrument = c(employees = "employees_last_year"))
+missr(companydata, instrument = c(employees = "employees_last_year"))
 ```
 
 If your data has no such column, consider adding one, such as the same

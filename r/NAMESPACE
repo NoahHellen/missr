@@ -2,7 +2,9 @@
 
 S3method(print,missr_mar)
 S3method(print,missr_mcar)
+S3method(print,missr_result)
 export(mar)
 export(mcar)
+export(missr)
 export(mnar)
 importFrom(lifecycle,deprecated)

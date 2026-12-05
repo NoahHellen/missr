@@ -103,7 +103,7 @@ fmt_num <- function(x) {
 
 #' Print a missr result
 #'
-#' @param x A result from [mar()], [mnar()] or [mcar()].
+#' @param x A result from [missr()], [mar()], [mnar()] or [mcar()].
 #' @param verbose Show the statistics behind the verdict? Defaults to the
 #'   `verbose` value used when the result was created.
 #' @param ... Ignored.
@@ -113,57 +113,64 @@ fmt_num <- function(x) {
 print.missr_mar <- function(x, verbose = x$verbose, ...) {
   cat(c(x$verdict, instrument_advice(x)), sep = "\n")
   if (isTRUE(verbose)) {
-    n_tests <- sum(!is.na(x$tests$p_value))
-    cat(
-      "\nNull hypothesis: the data are MAR. ",
-      "One test per column with gaps (plus instrument tests if given).\n",
-      "P-values are Holm-adjusted across ", n_tests, " test",
-      if (n_tests != 1) "s", "; alpha = ", x$alpha, ".\n\n",
-      sep = ""
-    )
-    shown <- data.frame(
-      variable = x$tests$variable,
-      test = ifelse(
-        is.na(x$tests$instrument), x$tests$test,
-        paste0(x$tests$test, " (", x$tests$instrument, ")")
-      ),
-      statistic = fmt_num(x$tests$statistic),
-      p_value = fmt_p(x$tests$p_value),
-      p_adjusted = fmt_p(x$tests$p_adjusted),
-      conclusion = x$tests$conclusion,
-      stringsAsFactors = FALSE
-    )
-    print(shown, row.names = FALSE, right = FALSE)
-    notes <- x$tests[!is.na(x$tests$note), ]
-    if (nrow(notes) > 0) {
-      cat("\nNotes:\n")
-      for (i in seq_len(nrow(notes))) {
-        cat("  ", notes$variable[i], " (", notes$test[i], "): ",
-          notes$note[i], "\n",
-          sep = ""
-        )
-      }
-    }
-    cat(
-      "\nAssumptions:\n",
-      paste(strwrap(paste(
-        "- Score test: the chance a value is missing follows a logistic",
-        "model in the fully recorded columns and the value itself, and the",
-        "column's average is a smooth function of the fully recorded columns.",
-        "It has little power if those columns do not predict the column.",
-        "A rejection can also mean these working models are wrong."
-      ), indent = 2, exdent = 4), collapse = "\n"),
-      "\n",
-      paste(strwrap(paste(
-        "- Instrument test: the instrument affects missingness only through",
-        "the column with gaps."
-      ), indent = 2, exdent = 4), collapse = "\n"),
-      "\n",
-      sep = ""
-    )
+    cat("\n")
+    print_mar_details(x)
   } else {
     cat("\nFor the statistics behind this, use verbose = TRUE.\n")
   }
+  invisible(x)
+}
+
+# The statistics, hypotheses and assumptions behind a mar() result.
+print_mar_details <- function(x) {
+  n_tests <- sum(!is.na(x$tests$p_value))
+  cat(
+    "Null hypothesis: the data are MAR. ",
+    "One test per column with gaps (plus instrument tests if given).\n",
+    "P-values are Holm-adjusted across ", n_tests, " test",
+    if (n_tests != 1) "s", "; alpha = ", x$alpha, ".\n\n",
+    sep = ""
+  )
+  shown <- data.frame(
+    variable = x$tests$variable,
+    test = ifelse(
+      is.na(x$tests$instrument), x$tests$test,
+      paste0(x$tests$test, " (", x$tests$instrument, ")")
+    ),
+    statistic = fmt_num(x$tests$statistic),
+    p_value = fmt_p(x$tests$p_value),
+    p_adjusted = fmt_p(x$tests$p_adjusted),
+    conclusion = x$tests$conclusion,
+    stringsAsFactors = FALSE
+  )
+  print(shown, row.names = FALSE, right = FALSE)
+  notes <- x$tests[!is.na(x$tests$note), ]
+  if (nrow(notes) > 0) {
+    cat("\nNotes:\n")
+    for (i in seq_len(nrow(notes))) {
+      cat("  ", notes$variable[i], " (", notes$test[i], "): ",
+        notes$note[i], "\n",
+        sep = ""
+      )
+    }
+  }
+  cat(
+    "\nAssumptions:\n",
+    paste(strwrap(paste(
+      "- Score test: the chance a value is missing follows a logistic",
+      "model in the fully recorded columns and the value itself, and the",
+      "column's average is a smooth function of the fully recorded columns.",
+      "It has little power if those columns do not predict the column.",
+      "A rejection can also mean these working models are wrong."
+    ), indent = 2, exdent = 4), collapse = "\n"),
+    "\n",
+    paste(strwrap(paste(
+      "- Instrument test: the instrument affects missingness only through",
+      "the column with gaps."
+    ), indent = 2, exdent = 4), collapse = "\n"),
+    "\n",
+    sep = ""
+  )
   invisible(x)
 }
 
@@ -172,26 +179,33 @@ print.missr_mar <- function(x, verbose = x$verbose, ...) {
 print.missr_mcar <- function(x, verbose = x$verbose, ...) {
   cat(x$verdict, "\n", sep = "")
   if (isTRUE(verbose)) {
-    cat(
-      "\nLittle's MCAR test. Null hypothesis: the data are MCAR.\n",
-      "  statistic (d^2):    ", fmt_num(x$statistic), "\n",
-      "  degrees of freedom: ", x$degrees_freedom, "\n",
-      "  p-value:            ", fmt_p(x$p_value), " (alpha = ", x$alpha, ")\n",
-      "  missing patterns:   ", x$missing_patterns, "\n",
-      sep = ""
-    )
-    cat(
-      "\nAssumptions:\n",
-      paste(strwrap(paste(
-        "- The columns are roughly multivariate normal. The test compares the",
-        "averages of recorded values across missing-data patterns, so it can",
-        "miss departures from MCAR that do not shift those averages."
-      ), indent = 2, exdent = 4), collapse = "\n"),
-      "\n",
-      sep = ""
-    )
+    cat("\n")
+    print_mcar_details(x)
   } else {
     cat("\nFor the statistics behind this, use verbose = TRUE.\n")
   }
+  invisible(x)
+}
+
+# The statistics and assumptions behind an mcar() result.
+print_mcar_details <- function(x) {
+  cat(
+    "Little's MCAR test. Null hypothesis: the data are MCAR.\n",
+    "  statistic (d^2):    ", fmt_num(x$statistic), "\n",
+    "  degrees of freedom: ", x$degrees_freedom, "\n",
+    "  p-value:            ", fmt_p(x$p_value), " (alpha = ", x$alpha, ")\n",
+    "  missing patterns:   ", x$missing_patterns, "\n",
+    sep = ""
+  )
+  cat(
+    "\nAssumptions:\n",
+    paste(strwrap(paste(
+      "- The columns are roughly multivariate normal. The test compares the",
+      "averages of recorded values across missing-data patterns, so it can",
+      "miss departures from MCAR that do not shift those averages."
+    ), indent = 2, exdent = 4), collapse = "\n"),
+    "\n",
+    sep = ""
+  )
   invisible(x)
 }
