@@ -1,9 +1,10 @@
 ## Submission summary
 
-This is a major release (2.0.0). `mar()` and `mnar()` have been rewritten to
-use published tests of MAR against MNAR (Wang, Lu & Liu 2023; Breunig 2019),
-and all three functions now return result objects with plain-English
-verdicts. The changes are listed in NEWS.md.
+This release (2.1.0) follows 1.0.1 on CRAN; 2.0.0 was never submitted.
+`mar()` and `mnar()` have been rewritten to use published tests of MAR
+against MNAR (Wang, Lu & Liu 2023; Breunig 2019), all functions now return
+result objects with plain-English verdicts, and a new `missr()` function runs
+the tests in one call. The changes are listed in NEWS.md.
 
 ## Test environments
 
