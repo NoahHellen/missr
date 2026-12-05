@@ -2,8 +2,15 @@
 #'
 #' @description
 #' `r lifecycle::badge("stable")`
-#' `mcar()` performs Little's MCAR test to test for MCAR.
-#' The null hypothesis is that the data is MCAR.
+#' `mcar()` performs Little's test of whether missing data are missing
+#' completely at random (MCAR). It prints one plain-English verdict:
+#'
+#' * "Evidence the data are not MCAR": the recorded values differ between
+#'   rows with and without missing values.
+#' * "No evidence against MCAR". This does not prove MCAR.
+#'
+#' Set `verbose = TRUE` to also see the statistics. The null hypothesis is
+#' that the data are MCAR.
 #'
 #' @details
 #' This function reproduces the d^2 statistic in equation (5) from \[1\].
@@ -12,13 +19,18 @@
 #' traceability.
 #'
 #' @param data A data frame.
+#' @param alpha Significance level, default `0.05`.
+#' @param verbose If `TRUE`, print the statistics as well as the verdict.
+#'   Only affects printing: the returned object always holds every number.
 #' @param debug A logical value used only for unit testing.
 #'
-#' @return A [tibble::tibble()]:
+#' @return An object of class `missr_mcar`, a list with:
+#' \item{verdict}{The plain-English verdict.}
 #' \item{statistic}{The d^2 statistic}
 #' \item{degrees_freedom}{Degrees of freedom of chi-squared distribution}
-#' \item{p_val}{P-value of the test}
+#' \item{p_value}{P-value of the test}
 #' \item{missing_patterns}{Number of missing patterns}
+#' \item{alpha, verbose}{The arguments used.}
 #'
 #' @note Code is adapted from `mcar_test()` from the naniar package
 #' using base R instead of the tidyverse.
@@ -27,22 +39,28 @@
 #'
 #' @examples
 #' mcar(pollutionlevels)
+#' mcar(healthcheck, verbose = TRUE)
 #'
 #' @references
 #' \[1\] Little RJA. A Test of Missing Completely at Random for
 #' Multivariate Data with Missing Values. Journal of the
 #' American Statistical Association. 1988;83(404):1198-202.
-mcar <- function(data, debug = FALSE) {
+#' \doi{10.1080/01621459.1988.10478722}
+mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
   # Input checks
   if (!is.data.frame(data)) {
-    stop("Expected a data.frame object.")
+    stop("Expected a data.frame object.", call. = FALSE)
   }
   if (!anyNA(data)) {
-    stop("There is no missing data in this dataset.")
+    stop("There is no missing data in this dataset.", call. = FALSE)
   }
-  if (any(sapply(data, is.character))) {
-    warning("Non-numeric columns encoded - verify
-    interpretable.")
+  check_alpha(alpha)
+  check_verbose(verbose)
+  if (any(vapply(data, function(x) is.character(x) || is.factor(x), logical(1)))) {
+    warning(
+      "Non-numeric columns encoded as integers - verify interpretable.",
+      call. = FALSE
+    )
   }
 
   # Data matrix (D) with encoded non-numeric columns
@@ -106,12 +124,18 @@ mcar <- function(data, debug = FALSE) {
   # Statistic (d^2), degrees of freedom, and p-value
   d2 <- sum(d2j)
   df <- sum(pj) - p
-  p_val <- 1 - stats::pchisq(d2, df)
+  p_val <- stats::pchisq(d2, df, lower.tail = FALSE)
 
-  tibble::tibble(
-    statistic = d2,
-    degrees_freedom = df,
-    p_val = p_val,
-    missing_patterns = total_miss
+  structure(
+    list(
+      verdict = mcar_verdict(p_val, alpha),
+      statistic = d2,
+      degrees_freedom = df,
+      p_value = p_val,
+      missing_patterns = total_miss,
+      alpha = alpha,
+      verbose = verbose
+    ),
+    class = "missr_mcar"
   )
 }

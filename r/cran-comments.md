@@ -1,18 +1,20 @@
+## Submission summary
+
+This is a major release (2.0.0). `mar()` and `mnar()` have been rewritten to
+use published tests of MAR against MNAR (Wang, Lu & Liu 2023; Breunig 2019),
+and all three functions now return result objects with plain-English
+verdicts. The changes are listed in NEWS.md.
+
 ## R CMD check results
 
-0 errors | 0 warnings | 1 note
-
-* This is a new release.
+0 errors | 0 warnings | 0 notes
 
 ## revdepcheck results
 
-We checked 0 reverse dependencies, comparing R CMD check results across CRAN and dev versions of this package.
+missr has no reverse dependencies.
 
- * We saw 0 new problems
- * We failed to check 0 packages
+## Acronyms
 
- ## Acronyms
-
- MCAR: missing completely at random
- MAR: missing at random
- MNAR: missing not at random
+MCAR: missing completely at random
+MAR: missing at random
+MNAR: missing not at random

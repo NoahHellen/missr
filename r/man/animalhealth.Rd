@@ -8,7 +8,7 @@
 A 200 x 2 data frame:
 \describe{
 \item{animal}{The animal of interest}
-\item{hear_rate}{The corresponding heart rate of the animal (bpm)}
+\item{heart_rate}{The corresponding heart rate of the animal (bpm)}
 }
 }
 \usage{

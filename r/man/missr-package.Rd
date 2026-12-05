@@ -4,11 +4,11 @@
 \name{missr-package}
 \alias{missr}
 \alias{missr-package}
-\title{missr: Classify Missing Data as MCAR, MAR, or MNAR}
+\title{missr: Test Missing Data Mechanisms (MCAR, MAR, MNAR)}
 \description{
 \if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
 
-Classify missing data as missing completely at random (MCAR), missing at random (MAR), or missing not at random (MNAR). This step is required before handling missing data (e.g. mean imputation) so that bias is not introduced. See Little (1988) \doi{10.1080/01621459.1988.10478722} for the statistical rationale for the methods used.
+Test whether missing data are missing completely at random (MCAR), missing at random (MAR), or missing not at random (MNAR), with plain-English verdicts. MCAR is tested with Little's test (Little 1988) \doi{10.1080/01621459.1988.10478722}. MAR and MNAR cannot be told apart from the data alone, so the MAR tests rest on stated assumptions: a logistic missingness model for the score test of Wang, Lu and Liu (2023) \doi{10.1111/biom.13666}, and optionally a user-named instrumental variable after Breunig (2019) \doi{10.1080/07350015.2017.1302879}. Includes benchmark datasets with known missing data mechanisms.
 }
 \seealso{
 Useful links:
@@ -21,6 +21,11 @@ Useful links:
 }
 \author{
 \strong{Maintainer}: Noah William Trelawny Hellen \email{noahhellen@gmail.com} [copyright holder]
+
+Authors:
+\itemize{
+  \item Noah William Trelawny Hellen \email{noahhellen@gmail.com} [copyright holder]
+}
 
 }
 \keyword{internal}

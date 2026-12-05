@@ -1,0 +1,83 @@
+"mechanism","strength","instrument","design","source","flag_rate","pass"
+"MCAR",2,"without","`mag`: about 30% missing, every row equally likely","quakes",0.038,TRUE
+"MCAR",2,"with","`mag`: about 30% missing, every row equally likely","quakes",0.024,TRUE
+"MCAR",2,"without","`mag`: about 20% missing, every row equally likely","quakes",0.064,TRUE
+"MCAR",2,"with","`mag`: about 20% missing, every row equally likely","quakes",0.032,TRUE
+"MCAR",2,"without","`stations`: about 30% missing, every row equally likely","quakes",0.046,TRUE
+"MCAR",2,"with","`stations`: about 30% missing, every row equally likely","quakes",0.044,TRUE
+"MCAR",2,"without","`stations`: about 40% missing, every row equally likely","quakes",0.068,TRUE
+"MCAR",2,"with","`stations`: about 40% missing, every row equally likely","quakes",0.032,TRUE
+"MCAR",2,"without","`medv`: about 30% missing, every row equally likely","Boston",0.058,TRUE
+"MCAR",2,"with","`medv`: about 30% missing, every row equally likely","Boston",0.07,TRUE
+"MCAR",2,"without","`nox`: about 30% missing, every row equally likely","Boston",0.06,TRUE
+"MCAR",2,"with","`nox`: about 30% missing, every row equally likely","Boston",0.052,TRUE
+"MCAR",2,"without","`lstat`: about 25% missing, every row equally likely","Boston",0.05,TRUE
+"MCAR",2,"with","`lstat`: about 25% missing, every row equally likely","Boston",0.044,TRUE
+"MCAR",2,"without","`medv` and `nox`: about 20% missing, every row equally likely","Boston",0.064,TRUE
+"MCAR",2,"with","`medv` and `nox`: about 20% missing, every row equally likely","Boston",0.062,TRUE
+"MCAR",2,"without","`lang`: about 30% missing, every row equally likely","nlschools",0.048,TRUE
+"MCAR",2,"with","`lang`: about 30% missing, every row equally likely","nlschools",0.024,TRUE
+"MCAR",2,"without","`lang`: about 20% missing, every row equally likely","nlschools",0.052,TRUE
+"MCAR",2,"with","`lang`: about 20% missing, every row equally likely","nlschools",0.03,TRUE
+"MAR",2,"without","`mag`: about 30% missing, logistic in `depth` (slope 2 per SD)","quakes",0.04,TRUE
+"MAR",2,"with","`mag`: about 30% missing, logistic in `depth` (slope 2 per SD)","quakes",0.024,TRUE
+"MAR",2,"without","`mag`: about 20% missing, logistic in `long` (slope 2 per SD)","quakes",0.038,TRUE
+"MAR",2,"with","`mag`: about 20% missing, logistic in `long` (slope 2 per SD)","quakes",0.04,TRUE
+"MAR",2,"without","`stations`: about 30% missing, logistic in `depth` (slope 2 per SD)","quakes",0.07,TRUE
+"MAR",2,"with","`stations`: about 30% missing, logistic in `depth` (slope 2 per SD)","quakes",0.044,TRUE
+"MAR",2,"without","`stations`: about 40% missing, logistic in `lat` (slope 2 per SD)","quakes",0.054,TRUE
+"MAR",2,"with","`stations`: about 40% missing, logistic in `lat` (slope 2 per SD)","quakes",0.02,TRUE
+"MAR",2,"without","`medv`: about 30% missing, logistic in `crim` (slope 2 per SD)","Boston",0.064,TRUE
+"MAR",2,"with","`medv`: about 30% missing, logistic in `crim` (slope 2 per SD)","Boston",0.076,FALSE
+"MAR",2,"without","`nox`: about 30% missing, logistic in `tax` (slope 2 per SD)","Boston",0.07,TRUE
+"MAR",2,"with","`nox`: about 30% missing, logistic in `tax` (slope 2 per SD)","Boston",0.078,FALSE
+"MAR",2,"without","`lstat`: about 25% missing, logistic in `age` (slope 2 per SD)","Boston",0.07,TRUE
+"MAR",2,"with","`lstat`: about 25% missing, logistic in `age` (slope 2 per SD)","Boston",0.066,TRUE
+"MAR",2,"without","`medv` and `nox`: about 20% missing, logistic in `crim` / `tax` (slope 2 per SD)","Boston",0.076,FALSE
+"MAR",2,"with","`medv` and `nox`: about 20% missing, logistic in `crim` / `tax` (slope 2 per SD)","Boston",0.06,TRUE
+"MAR",2,"without","`lang`: about 30% missing, logistic in `SES` (slope 2 per SD)","nlschools",0.058,TRUE
+"MAR",2,"with","`lang`: about 30% missing, logistic in `SES` (slope 2 per SD)","nlschools",0.042,TRUE
+"MAR",2,"without","`lang`: about 20% missing, logistic in `GS` (slope 2 per SD)","nlschools",0.064,TRUE
+"MAR",2,"with","`lang`: about 20% missing, logistic in `GS` (slope 2 per SD)","nlschools",0.032,TRUE
+"MNAR",2,"without","`mag`: about 30% missing, logistic in the value itself (slope 2 per SD)","quakes",0.792,NA
+"MNAR",2,"with","`mag`: about 30% missing, logistic in the value itself (slope 2 per SD)","quakes",1,TRUE
+"MNAR",2,"without","`mag`: about 20% missing, logistic in the value itself (slope 2 per SD)","quakes",0.742,NA
+"MNAR",2,"with","`mag`: about 20% missing, logistic in the value itself (slope 2 per SD)","quakes",1,TRUE
+"MNAR",2,"without","`stations`: about 30% missing, logistic in the value itself (slope 2 per SD)","quakes",0.524,NA
+"MNAR",2,"with","`stations`: about 30% missing, logistic in the value itself (slope 2 per SD)","quakes",1,TRUE
+"MNAR",2,"without","`stations`: about 40% missing, logistic in the value itself (slope 2 per SD)","quakes",0.68,NA
+"MNAR",2,"with","`stations`: about 40% missing, logistic in the value itself (slope 2 per SD)","quakes",1,TRUE
+"MNAR",2,"without","`medv`: about 30% missing, logistic in the value itself (slope 2 per SD)","Boston",0.478,NA
+"MNAR",2,"with","`medv`: about 30% missing, logistic in the value itself (slope 2 per SD)","Boston",0.928,FALSE
+"MNAR",2,"without","`nox`: about 30% missing, logistic in the value itself (slope 2 per SD)","Boston",0.598,NA
+"MNAR",2,"with","`nox`: about 30% missing, logistic in the value itself (slope 2 per SD)","Boston",0.944,FALSE
+"MNAR",2,"without","`lstat`: about 25% missing, logistic in the value itself (slope 2 per SD)","Boston",0.124,NA
+"MNAR",2,"with","`lstat`: about 25% missing, logistic in the value itself (slope 2 per SD)","Boston",1,TRUE
+"MNAR",2,"without","`medv` and `nox`: about 20% missing, logistic in the value itself (slope 2 per SD)","Boston",0.288,NA
+"MNAR",2,"with","`medv` and `nox`: about 20% missing, logistic in the value itself (slope 2 per SD)","Boston",0.954,TRUE
+"MNAR",2,"without","`lang`: about 30% missing, logistic in the value itself (slope 2 per SD)","nlschools",0.946,NA
+"MNAR",2,"with","`lang`: about 30% missing, logistic in the value itself (slope 2 per SD)","nlschools",1,TRUE
+"MNAR",2,"without","`lang`: about 20% missing, logistic in the value itself (slope 2 per SD)","nlschools",0.932,NA
+"MNAR",2,"with","`lang`: about 20% missing, logistic in the value itself (slope 2 per SD)","nlschools",1,TRUE
+"MNAR",0.5,"without","`mag`: about 30% missing, logistic in the value itself (slope 0.5 per SD)","quakes",0.158,NA
+"MNAR",0.5,"with","`mag`: about 30% missing, logistic in the value itself (slope 0.5 per SD)","quakes",1,NA
+"MNAR",0.5,"without","`mag`: about 20% missing, logistic in the value itself (slope 0.5 per SD)","quakes",0.138,NA
+"MNAR",0.5,"with","`mag`: about 20% missing, logistic in the value itself (slope 0.5 per SD)","quakes",1,NA
+"MNAR",0.5,"without","`stations`: about 30% missing, logistic in the value itself (slope 0.5 per SD)","quakes",0.244,NA
+"MNAR",0.5,"with","`stations`: about 30% missing, logistic in the value itself (slope 0.5 per SD)","quakes",1,NA
+"MNAR",0.5,"without","`stations`: about 40% missing, logistic in the value itself (slope 0.5 per SD)","quakes",0.31,NA
+"MNAR",0.5,"with","`stations`: about 40% missing, logistic in the value itself (slope 0.5 per SD)","quakes",1,NA
+"MNAR",0.5,"without","`medv`: about 30% missing, logistic in the value itself (slope 0.5 per SD)","Boston",0.328,NA
+"MNAR",0.5,"with","`medv`: about 30% missing, logistic in the value itself (slope 0.5 per SD)","Boston",0.354,NA
+"MNAR",0.5,"without","`nox`: about 30% missing, logistic in the value itself (slope 0.5 per SD)","Boston",0.216,NA
+"MNAR",0.5,"with","`nox`: about 30% missing, logistic in the value itself (slope 0.5 per SD)","Boston",0.278,NA
+"MNAR",0.5,"without","`lstat`: about 25% missing, logistic in the value itself (slope 0.5 per SD)","Boston",0.19,NA
+"MNAR",0.5,"with","`lstat`: about 25% missing, logistic in the value itself (slope 0.5 per SD)","Boston",0.368,NA
+"MNAR",0.5,"without","`medv` and `nox`: about 20% missing, logistic in the value itself (slope 0.5 per SD)","Boston",0.274,NA
+"MNAR",0.5,"with","`medv` and `nox`: about 20% missing, logistic in the value itself (slope 0.5 per SD)","Boston",0.342,NA
+"MNAR",0.5,"without","`lang`: about 30% missing, logistic in the value itself (slope 0.5 per SD)","nlschools",0.304,NA
+"MNAR",0.5,"with","`lang`: about 30% missing, logistic in the value itself (slope 0.5 per SD)","nlschools",1,NA
+"MNAR",0.5,"without","`lang`: about 20% missing, logistic in the value itself (slope 0.5 per SD)","nlschools",0.268,NA
+"MNAR",0.5,"with","`lang`: about 20% missing, logistic in the value itself (slope 0.5 per SD)","nlschools",0.998,NA
+"MAR",0,"with","Wang, Lu & Liu (2023) Example 1, w(y) = y, c2 = 0.25","simulated",0.036,TRUE
+"MNAR",0.5,"with","Wang, Lu & Liu (2023) Example 1, w(y) = y, c2 = 0.25","simulated",0.836,FALSE

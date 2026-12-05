@@ -5,12 +5,14 @@
 \alias{companydata}
 \title{Simulated company data (MNAR)}
 \format{
-A 500 x 5 data frame:
+A 1000 x 6 data frame:
 \describe{
 \item{sales}{Sales in the last fiscal year (USD, million)}
 \item{marketing_spend}{Marketing spend in last fiscal year (USD, million)}
-\item{product_rating}{Average rating across all products}
-\item{employees}{Total employee count in last fiscal year}
+\item{product_rating}{Average rating across all products (MCAR gaps)}
+\item{employees}{Total employee count this fiscal year (MNAR gaps)}
+\item{employees_last_year}{Total employee count in the previous fiscal
+year (fully recorded)}
 \item{gross_profit}{Gross profit in last fiscal year (USD, million)}
 }
 }
@@ -19,5 +21,11 @@ companydata
 }
 \description{
 A toy dataset with typical company metrics across various firms.
+\code{employees} is missing not at random (MNAR): firms with fewer employees
+are more likely to leave it blank. \code{product_rating} is missing completely
+at random (10 percent of rows). \code{employees_last_year} is fully recorded and linked to
+\code{employees} without affecting whether it is missing, so it is a valid
+instrument for \code{employees} in \code{\link[=mar]{mar()}} and \code{\link[=mnar]{mnar()}}. See
+\code{data-raw/companydata.R} in the package source.
 }
 \keyword{datasets}

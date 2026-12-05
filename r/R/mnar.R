@@ -1,46 +1,25 @@
-#' Missing not at random (MNAR) classification
+#' Test whether missing data are missing not at random (MNAR)
 #'
 #' @description
 #' `r lifecycle::badge("stable")`
-#' `mnar()` presents the statistics from [mar()] and [mcar()]. If at least one
-#' p-value in [mar()] is not significant, and the p-value in [mcar()] is
-#' significant then the data is MNAR.
 #'
-#' @details
-#' There exists no formal test for MNAR data. This function therefore
-#' presents the statistics for the tests in [mar()] and [mcar()]. If the
-#' results suggest the data is neither MAR nor MCAR, one can use process of
-#' elimination to deduce that the data is MNAR.
+#' `mnar()` runs exactly the same tests as [mar()] and returns the same
+#' result. MAR and MNAR are two answers to one question, so one set of tests
+#' covers both. See [mar()] for how the tests work and what they assume.
 #'
-#' @param data A data frame
+#' In missr 1.x, `mnar()` labelled data MNAR "by elimination" when they
+#' looked neither MCAR nor MAR. That reasoning is not valid and has been
+#' removed.
 #'
-#' @return A list:
-#'  \item{mcar}{Results of Little's MCAR test}
-#'  \item{mar}{Results of MAR test}
+#' @inheritParams mar
+#' @inherit mar return
 #'
 #' @export
 #'
 #' @examples
-#' mnar(companydata)
-mnar <- function(data) {
-  # Input checks
-  if (!is.data.frame(data)) {
-    stop("Expected a data.frame object.")
-  }
-  if (!anyNA(data)) {
-    stop("There is no missing data in this dataset.")
-  }
-  if (any(sapply(data, is.character))) {
-    warning("Non-numeric columns encoded - verify
-    interpretable.")
-  }
-
-  # Encode non-numeric columns
-  data <- data.frame(data.matrix(data))
-  mcar <- mcar(data)
-  mar <- mar(data)
-  list(
-    mcar = mcar,
-    mar = mar
-  )
+#' mnar(companydata, instrument = c(employees = "employees_last_year"))
+mnar <- function(data, instrument = NULL, alpha = 0.05, verbose = FALSE) {
+  check_verbose(verbose)
+  res <- run_mar_tests(data, instrument = instrument, alpha = alpha)
+  new_missr_mar(res, verbose)
 }

@@ -11,8 +11,10 @@ test_that("mcar() accepts data with missing values only", {
 })
 
 test_that("mcar() warns users of non-numeric encoding", {
-  expect_warning(mcar(animalhealth), "Non-numeric columns encoded - verify
-    interpretable.")
+  expect_warning(
+    mcar(animalhealth),
+    "Non-numeric columns encoded as integers - verify interpretable."
+  )
 })
 
 test_that("mcar() computes correct number of variables", {
@@ -40,6 +42,21 @@ test_that("mcar() calculates correct statistics", {
   output <- mcar(pollutionlevels)
   expect_equal(output$statistic, 1.4909763)
   expect_equal(output$degrees_freedom, 3)
-  expect_equal(output$p_val, 0.684354552)
+  expect_equal(output$p_value, 0.684354552)
   expect_equal(output$missing_patterns, 2)
+})
+
+test_that("mcar() gives a plain-English verdict", {
+  testthat::skip_on_cran()
+  expect_match(mcar(pollutionlevels)$verdict, "^No evidence against MCAR")
+  expect_match(mcar(healthcheck)$verdict, "^Evidence the data are not MCAR")
+})
+
+test_that("mcar() verbose only changes printing", {
+  quiet <- mcar(pollutionlevels)
+  loud <- mcar(pollutionlevels, verbose = TRUE)
+  expect_identical(quiet$p_value, loud$p_value)
+  expect_s3_class(quiet, "missr_mcar")
+  expect_output(print(quiet), "verbose = TRUE")
+  expect_output(print(loud), "Little's MCAR test")
 })

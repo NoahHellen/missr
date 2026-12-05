@@ -2,39 +2,133 @@
 % Please edit documentation in R/mar.R
 \name{mar}
 \alias{mar}
-\title{Missing at random (MAR) test}
+\title{Test whether missing data are missing at random (MAR)}
 \usage{
-mar(data, debug = FALSE)
+mar(data, instrument = NULL, alpha = 0.05, verbose = FALSE)
 }
 \arguments{
 \item{data}{A data frame.}
 
-\item{debug}{A logical value used only for unit testing.}
+\item{instrument}{Optional. A named character vector pairing a column with
+gaps with a fully recorded numeric column to use as its instrument, e.g.
+\code{c(employees = "employees_last_year")}. If \code{NULL} (the default) only the
+score test runs, and possible instruments are suggested.}
+
+\item{alpha}{Significance level, default \code{0.05}.}
+
+\item{verbose}{If \code{TRUE}, print the statistics, hypotheses and assumptions
+as well as the verdict. Only affects printing: the returned object always
+holds every number.}
 }
 \value{
-A \code{\link[tibble:tibble]{tibble::tibble()}}:
-\item{missing}{Column of M with missing data}
-\item{p_value}{Smallest p-value of the logistic regressions}
-\item{explanatory}{Variable corresponding to \code{p_value}}
-\item{p_values}{The p-values of the logistic regressions}
-\item{variables}{Variables corresponding to \code{p_values}}
-\item{combined}{Paired \code{p_values} and \code{variables} for easier
-interpretation}
+An object of class \code{missr_mar}, a list with:
+\item{verdict}{The plain-English verdict.}
+\item{overall}{A one-row \code{\link[tibble:tibble]{tibble::tibble()}} with \code{result}
+(\code{"evidence_of_mnar"}, \code{"no_evidence_of_mnar"} or \code{"not_testable"}) and
+\code{driven_by} (the columns with evidence of MNAR).}
+\item{tests}{A \code{\link[tibble:tibble]{tibble::tibble()}} with one row per test: \code{variable},
+\code{test} (\code{"score"} or \code{"instrument"}), \code{instrument}, \code{statistic} (z for
+the score test, likelihood ratio for the instrument test), \code{p_value},
+\code{p_adjusted} (Holm), \code{conclusion} and \code{note}.}
+\item{candidates}{A \code{\link[tibble:tibble]{tibble::tibble()}} of suggested instruments that were
+not used.}
+\item{alpha, instrument, verbose}{The arguments used.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
-\code{mar()} performs multiple logistic regressions to test for MAR.
-The null hypothesis for each is that the data are not MAR.
+
+\code{mar()} and \code{\link[=mnar]{mnar()}} run the same tests and give the same answer. Use
+whichever name matches the question you are asking. The result is one
+plain-English verdict for the whole data frame:
+\itemize{
+\item "Evidence of MNAR in \code{x}": whether a value of \code{x} is missing appears
+to depend on the missing value itself.
+\item "No evidence of MNAR: the data are consistent with MAR". This does
+not prove MAR; it means the tests found no problem.
+\item "Could not test": with the reason.
+}
+
+Set \code{verbose = TRUE} to also see the statistics, hypotheses and
+assumptions.
+
+\strong{Name an instrument if you can.} Without one, \code{mar()} can miss MNAR: in
+missr's own benchmarks (\link{missr_benchmarks}) it caught about half of the
+clearly MNAR datasets on its own, and all of them with an instrument. An
+instrument is a fully recorded column that is linked to the column with
+gaps but does not itself affect whether values go missing, such as the
+same measurement taken earlier or from another source. If your data has
+none, consider adding one. False alarms stay rare either way.
 }
 \details{
-In the following, each column of M with missing data is regressed on
-D_obs. Each regression produces a vector of p-values (one for each
-variable in D_obs). The smallest p-value is the most important. This
-is because missing data need only be dependent on one observed variable
-for the data to be MAR. If each reported smallest p-value is significant,
-the data is MAR. See \code{vignette("background")} for definitions of M and
-D_obs.
+\strong{Why MAR needs an assumption to test.} Data are MAR when whether a value
+is missing depends only on values that were recorded. Data are MNAR when
+it also depends on the missing values themselves. Because those values are
+missing, the data alone can never tell MAR and MNAR apart (Molenberghs et
+al. 2008). Every test of MAR therefore adds an assumption. \code{mar()} offers
+two:
+\itemize{
+\item \strong{Score test} (always run). Wang, Lu & Liu (2023) assume that the
+chance a value is missing follows a logistic model that is linear in the
+fully recorded columns and the value itself, and they test whether the
+value's coefficient is zero. The column's average is modelled as a smooth
+function of the fully recorded columns (natural cubic splines for numeric
+columns, dummy variables for factors). The test draws its information from
+recorded information that predicts the value but is assumed not to drive
+missingness. An instrument is left out of the missingness model, which is
+what gives the test most of its power. Without one, only the straight-line
+shape of the missingness model separates the two, so power is limited. A
+rejection can also mean the working models are wrong rather than that
+the data are MNAR.
+\item \strong{Instrument test} (run when you name an instrument). An instrument is
+a fully recorded column that is linked to the column with gaps but does
+not itself affect whether values go missing. For example, last year's
+employee count predicts this year's, but does not make a firm skip the
+question. Under MAR the instrument should not predict missingness once
+the other columns are accounted for. Under MNAR it does, because it
+carries information about the missing values. The two logistic models
+are compared with a likelihood ratio test (after Breunig 2019).
+}
+
+\strong{Why \code{mar()} never picks an instrument.} Whether a column is a valid
+instrument cannot be checked from the data. The column most linked to
+the column with gaps is often the one that drives its missingness, and
+using it would produce false alarms (in missr's benchmarks, picking the
+most correlated column wrongly reported MNAR on 5 of 8 MAR datasets).
+\code{mar()} lists fully recorded numeric columns correlated with the column
+with gaps (|r| >= 0.3) as candidates for you to judge.
+
+\strong{One verdict for the data frame.} The tests run once per column with
+gaps, using only fully recorded columns as covariates. This is slightly
+stricter than Rubin's definition of MAR. All p-values are Holm-adjusted
+together, and if any adjusted p-value is below \code{alpha} the verdict is
+"Evidence of MNAR".
+
+Columns with gaps that are factors with more than two levels cannot be
+score-tested and are reported as "Not testable".
 }
 \examples{
 mar(healthcheck)
+
+res <- mar(companydata, instrument = c(employees = "employees_last_year"))
+res
+print(res, verbose = TRUE)
+res$tests
+}
+\references{
+Wang H, Lu Z, Liu Y. Score test for missing at random or not under
+logistic missingness models. Biometrics. 2023.
+\doi{10.1111/biom.13666}
+
+Breunig C. Testing missing at random using instrumental variables. Journal
+of Business & Economic Statistics. 2019.
+\doi{10.1080/07350015.2017.1302879}
+
+Molenberghs G, Beunckens C, Sotto C, Kenward MG. Every missingness not at
+random model has a missingness at random counterpart with equal fit.
+Journal of the Royal Statistical Society: Series B. 2008;70(2):371-88.
+\doi{10.1111/j.1467-9868.2007.00640.x}
+}
+\seealso{
+\code{\link[=mnar]{mnar()}} for the same tests under another name, \code{\link[=mcar]{mcar()}} to test
+for MCAR.
 }

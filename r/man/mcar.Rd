@@ -4,24 +4,39 @@
 \alias{mcar}
 \title{Little's missing completely at random (MCAR) test}
 \usage{
-mcar(data, debug = FALSE)
+mcar(data, alpha = 0.05, verbose = FALSE, debug = FALSE)
 }
 \arguments{
 \item{data}{A data frame.}
 
+\item{alpha}{Significance level, default \code{0.05}.}
+
+\item{verbose}{If \code{TRUE}, print the statistics as well as the verdict.
+Only affects printing: the returned object always holds every number.}
+
 \item{debug}{A logical value used only for unit testing.}
 }
 \value{
-A \code{\link[tibble:tibble]{tibble::tibble()}}:
+An object of class \code{missr_mcar}, a list with:
+\item{verdict}{The plain-English verdict.}
 \item{statistic}{The d^2 statistic}
 \item{degrees_freedom}{Degrees of freedom of chi-squared distribution}
-\item{p_val}{P-value of the test}
+\item{p_value}{P-value of the test}
 \item{missing_patterns}{Number of missing patterns}
+\item{alpha, verbose}{The arguments used.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
-\code{mcar()} performs Little's MCAR test to test for MCAR.
-The null hypothesis is that the data is MCAR.
+\code{mcar()} performs Little's test of whether missing data are missing
+completely at random (MCAR). It prints one plain-English verdict:
+\itemize{
+\item "Evidence the data are not MCAR": the recorded values differ between
+rows with and without missing values.
+\item "No evidence against MCAR". This does not prove MCAR.
+}
+
+Set \code{verbose = TRUE} to also see the statistics. The null hypothesis is
+that the data are MCAR.
 }
 \details{
 This function reproduces the d^2 statistic in equation (5) from [1].
@@ -35,10 +50,12 @@ using base R instead of the tidyverse.
 }
 \examples{
 mcar(pollutionlevels)
+mcar(healthcheck, verbose = TRUE)
 
 }
 \references{
 [1] Little RJA. A Test of Missing Completely at Random for
 Multivariate Data with Missing Values. Journal of the
 American Statistical Association. 1988;83(404):1198-202.
+\doi{10.1080/01621459.1988.10478722}
 }

@@ -24,7 +24,27 @@ one can then choose the correct method for handling the missing data without int
 
 ## How does missr work?
 
-This package provides three functions — `mcar()`, `mar()`, and `mnar()` — to help you categorise the missingness in a dataset.
+This package provides three functions to help you categorise the missingness in a dataset:
+
+- `mcar()` tests whether the data are MCAR (Little's test).
+- `mar()` and `mnar()` run the same tests of MAR against MNAR and give the same answer.
+
+Each prints a one-sentence verdict, such as "No evidence of MNAR: the data are consistent with MAR".
+Add `verbose = TRUE` to see the statistics behind it.
+
+```{r}
+library(missr)
+mcar(healthcheck)
+mar(healthcheck)
+mar(companydata)
+mar(companydata, instrument = c(employees = "employees_last_year"))
+```
+
+`mar()` works best with an *instrument*: a fully recorded column linked to the column with gaps that doesn't affect
+whether values go missing. Without one it can miss MNAR, as above.
+
+A test can only find evidence *against* an assumption, so missr never claims the data "are" MAR.
+See `vignette("background")` for why, and for what each test assumes.
 
 This package also provides several toy datasets:
 
@@ -37,6 +57,10 @@ This package also provides several toy datasets:
   - `companydata`
 - No missing data
   - `testscores`
+
+It also provides `missr_benchmarks`: 60 datasets built from real data that ships with R, with values removed by known
+rules (20 MCAR, 20 MAR and 20 MNAR), each with a valid instrument. missr's own tests require the functions to classify them
+correctly.
 
 ## Why was missr created?
 

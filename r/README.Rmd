@@ -23,13 +23,15 @@ knitr::opts_chunk$set(
 [![CRAN RStudio mirror downloads](https://cranlogs.r-pkg.org/badges/grand-total/missr?color=blue)](https://r-pkg.org/pkg/missr)
 <!-- badges: end -->
 
-The goal of missr is to help you classify missing data as MCAR, MAR, or MNAR. It does this by providing:
+missr tests how your data went missing, and tells you in plain English:
 
-- Statistical tests for MCAR and MAR:
-    - `mcar()`
-    - `mar()`
-- Process of elimination for MNAR:
-    - `mnar()`
+- `mcar()`: are the data missing completely at random (MCAR)?
+- `mar()` / `mnar()`: are the data missing at random (MAR), or is there
+  evidence they are missing not at random (MNAR)? Both names run the same
+  tests.
+
+Every function prints a one-sentence verdict. Add `verbose = TRUE` to see
+the statistics behind it.
 
 ## Installation
 
@@ -48,26 +50,54 @@ remotes::install_github("NoahHellen/missr")
 
 ## Examples
 
-- Testing for MCAR.
-    - Null hypothesis is that data is MCAR; if the p-value is not significant, there is evidence the data is MCAR.
+```{r}
+library(missr)
 
-```{r eval = FALSE}
-mcar(data)
+mcar(healthcheck)
+
+mar(healthcheck)
 ```
 
-- Testing for MAR.
-    - Each null hypothesis is that data is not MAR; if each p-value is significant, there is evidence the data is MAR.
+`companydata` is MNAR: firms with fewer employees tend to leave `employees`
+blank. On its own, `mar()` can miss this, so it suggests an *instrument*:
 
-```{r eval = FALSE}
-mar(data)
+```{r}
+mar(companydata)
 ```
 
-- Testing for MNAR.
-    - No new tests, simply a process of elimination.
+An instrument is a fully recorded column that is linked to the column with
+gaps but doesn't affect whether values go missing. Here, last year's
+headcount predicts this year's, but it's this year's size that makes a firm
+skip the question. Naming it lets `mar()` find the MNAR:
 
-```{r eval = FALSE}
-mnar(data)
+```{r}
+mar(companydata, instrument = c(employees = "employees_last_year"))
 ```
+
+If your data has no such column, consider adding one, such as the same
+measurement from an earlier time or another source.
+
+## What the verdicts mean
+
+A test can find evidence *against* an assumption, but it can never prove
+one. So missr never says "the data are MAR". At best it says "No evidence
+of MNAR: the data are consistent with MAR".
+
+Telling MAR from MNAR is impossible from the data alone, because the
+evidence is in the values that are missing. `mar()` therefore makes a
+stated assumption, explained in `?mar` and `vignette("background")`.
+
+## Checked against known answers
+
+`missr_benchmarks` holds 60 datasets, built from real data that ships with
+R, with values removed by known rules: 20 MCAR, 20 MAR and 20 MNAR. Before
+each release, missr's own tests require that:
+
+- `mcar()` classifies them correctly (allowing the usual 1 in 20 false
+  alarm on MCAR data);
+- `mar()` wrongly reports MNAR on at most 2 of the 40 MCAR and MAR datasets;
+- `mar()` catches every MNAR dataset when given an instrument. Without one
+  it catches about half.
 
 ## License
 

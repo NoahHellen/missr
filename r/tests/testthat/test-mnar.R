@@ -10,33 +10,39 @@ test_that("mnar() accepts data with missing values only", {
   )
 })
 
-test_that("mnar() warns users of non-numeric encoding", {
-  expect_warning(mnar(animalhealth), "Non-numeric columns encoded - verify
-    interpretable.")
+test_that("mnar() no longer labels data MNAR by elimination", {
+  # healthcheck is MAR: not MCAR, but that must not make it MNAR.
+  testthat::skip_on_cran()
+  res <- mnar(healthcheck)
+  expect_s3_class(res, "missr_mar")
+  expect_false(res$overall$result == "evidence_of_mnar")
 })
 
-test_that("mnar() calculates correct MCAR statistics", {
+simulate_with_instrument <- function(seed, mnar) {
+  set.seed(seed)
+  n <- 2000
+  x <- stats::rnorm(n)
+  w <- stats::rnorm(n)
+  y <- x + w + stats::rnorm(n, sd = 0.5)
+  d <- data.frame(x = x, w = w, y = y)
+  lp <- if (mnar) 2 * scale(y)[, 1] else 2 * x
+  d$y[stats::runif(n) < stats::plogis(-1 + lp)] <- NA
+  d
+}
+
+test_that("mnar() detects strong MNAR in simulated data", {
   testthat::skip_on_cran()
-  output <- mnar(companydata)
-  expect_equal(output$mcar$statistic, 22.6702661)
-  expect_equal(output$mcar$degrees_freedom, 11)
-  expect_equal(output$mcar$p_val, 0.019665507)
-  expect_equal(output$mcar$missing_patterns, 4)
+  d <- simulate_with_instrument(2000, mnar = TRUE)
+  res <- mnar(d, instrument = c(y = "w"))
+  expect_equal(res$overall$result, "evidence_of_mnar")
 })
 
-
-test_that("mnar() calculates correct MAR statistics", {
+test_that("mnar() does not flag MAR in simulated data", {
+  # Any single MAR dataset has about a 1 in 20 chance of a false alarm (seed
+  # 2001 is one). The false-alarm rate itself is checked over 500 repeats in
+  # simulations/mar_size_power.R.
   testthat::skip_on_cran()
-  output <- mnar(companydata)
-  expect_equal(output$mar$missing, c("product_rating", "employees"))
-  expect_equal(output$mar$p_value, c(0.11, 0.01), tolerance = 1e-1)
-  expect_equal(output$mar$explanatory, c("product_rating", "gross_profit"))
-  expect_equal(output$mar$p_values$product_rating,
-    c(0.61, 0.93, 0.11, 0.76, 0.26),
-    tolerance = 1e-1
-  )
-  expect_equal(output$mar$p_values$employees,
-    c(0.89, 0.01, 0.80, 0.86, 0.01),
-    tolerance = 1e-1
-  )
+  d <- simulate_with_instrument(2002, mnar = FALSE)
+  expect_equal(mnar(d, instrument = c(y = "w"))$overall$result, "no_evidence_of_mnar")
+  expect_equal(mnar(d)$overall$result, "no_evidence_of_mnar")
 })

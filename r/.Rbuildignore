@@ -13,3 +13,5 @@
 ^data-raw$
 ^LICENSE\.md$
 ^CRAN-SUBMISSION$
+^simulations$
+^favicon$
