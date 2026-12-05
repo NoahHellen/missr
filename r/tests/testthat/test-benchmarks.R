@@ -101,3 +101,32 @@ test_that("the example datasets come out as labelled", {
     instrument = c(employees = "employees_last_year")
   ))
 })
+
+# missr() combines mcar() and mar(), so a dataset can be misclassified by
+# either test. With instruments, the tolerances above allow at most
+# 1 (mcar) + 2 (mar) = 3 wrong answers on the 40 MCAR/MAR benchmarks.
+missr_mechanisms <- function(b, with_instrument) {
+  unlist(Map(function(d, inst) {
+    suppressWarnings(missr(d, instrument = if (with_instrument) inst))$mechanism
+  }, b$data, b$instrument))
+}
+
+test_that("with instruments, missr() gets at most 3 of 40 MCAR/MAR wrong", {
+  testthat::skip_on_cran()
+  null <- missr_benchmarks[missr_benchmarks$mechanism != "MNAR", ]
+  wrong <- missr_mechanisms(null, with_instrument = TRUE) != null$mechanism
+  expect_lte(sum(wrong), 3, label = paste(
+    "MCAR/MAR benchmarks misclassified by missr():",
+    paste(null$id[wrong], collapse = ", ")
+  ))
+})
+
+test_that("with instruments, missr() labels every MNAR benchmark MNAR", {
+  testthat::skip_on_cran()
+  mnar_sets <- missr_benchmarks[missr_benchmarks$mechanism == "MNAR", ]
+  got <- missr_mechanisms(mnar_sets, with_instrument = TRUE)
+  expect_true(all(got == "MNAR"), label = paste(
+    "MNAR benchmarks missed by missr():",
+    paste(mnar_sets$id[got != "MNAR"], collapse = ", ")
+  ))
+})
