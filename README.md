@@ -6,7 +6,7 @@
 [![R-CMD-check](https://github.com/NoahHellen/missr/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/NoahHellen/missr/actions/workflows/R-CMD-check.yaml)
 [![Codecov test coverage](https://codecov.io/gh/NoahHellen/missr/graph/badge.svg)](https://app.codecov.io/gh/NoahHellen/missr)
 [![PyPI](https://img.shields.io/pypi/v/missr?color=blue)](https://pypi.org/project/missr/)
-[![Python versions](https://img.shields.io/pypi/pyversions/missr)](https://pypi.org/project/missr/)
+[![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](https://pypi.org/project/missr/)
 [![python-tests](https://github.com/NoahHellen/missr/actions/workflows/python-tests.yaml/badge.svg)](https://github.com/NoahHellen/missr/actions/workflows/python-tests.yaml)
 
 missr tells you how your data went missing, in plain English: missing
