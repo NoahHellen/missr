@@ -41,9 +41,39 @@ instrument_advice <- function(x) {
     ))
   }
   driven <- strsplit(x$overall$driven_by %||% "", ", ")[[1]]
-  if (x$overall$result == "evidence_of_mnar" &&
-    any(cand$variable %in% driven)) {
-    return(c("", "Tip: to confirm with a second test, name an instrument.", try_line))
+  # Suggest an instrument for a column the verdict is about.
+  cand_driven <- cand[cand$variable %in% driven, ]
+  try_driven <- if (nrow(cand_driven) > 0) {
+    sprintf(
+      "  Try: mar(data, instrument = c(%s = \"%s\"))",
+      cand_driven$variable[1], cand_driven$candidate[1]
+    )
+  }
+  if (x$overall$result == "evidence_of_mnar" && nrow(cand_driven) > 0) {
+    return(c("", "Tip: to confirm with a second test, name an instrument.", try_driven))
+  }
+  if (x$overall$result == "mnar_or_mar" && any(driven %in% lacking)) {
+    no_cand <- setdiff(intersect(driven, lacking), cand_driven$variable)
+    return(c(
+      "",
+      wrap(
+        "Tip: an instrument can tell these apart: a fully recorded column ",
+        "linked to the column with gaps that doesn't affect whether it is ",
+        "missing (e.g. the same measurement from last year)."
+      ),
+      if (!is.null(try_driven)) {
+        c(try_driven, strwrap(paste0(
+          "Only if `", cand_driven$candidate[1], "` does not itself affect ",
+          "whether `", cand_driven$variable[1], "` is missing."
+        ), width = 76, indent = 2, exdent = 2))
+      },
+      if (length(no_cand) > 0) {
+        strwrap(paste0(
+          "No candidate for ", backtick(no_cand),
+          ": consider adding one to your data."
+        ), width = 76, indent = 2, exdent = 2)
+      }
+    ))
   }
   character(0)
 }
@@ -57,6 +87,12 @@ mar_verdict <- function(res) {
     evidence_of_mnar = paste0(
       "Evidence of MNAR in ", backtick(strsplit(res$overall$driven_by, ", ")[[1]]),
       ": whether a value is missing appears to depend on the missing value itself."
+    ),
+    mnar_or_mar = paste0(
+      "MNAR or MAR in ", backtick(strsplit(res$overall$driven_by, ", ")[[1]]),
+      ": whether a value is missing depends either on the missing value ",
+      "itself (MNAR) or on the fully recorded columns in a way the score ",
+      "test cannot model (MAR). An instrument can tell them apart."
     ),
     no_evidence_of_mnar = paste0(
       "No evidence of MNAR: the data are consistent with MAR ",

@@ -40,6 +40,9 @@ that the data are MCAR.
 }
 \details{
 This function reproduces the d^2 statistic in equation (5) from [1].
+Columns with only one recorded value are left out (with a warning): they
+cannot show a difference in means and would make the covariance matrix
+singular. If the statistic still cannot be computed, the p-value is \code{NA}.
 This statistic is used to test for MCAR. Comments reference variables
 from \code{vignette("background")} (in brackets) to improve readability and
 traceability.

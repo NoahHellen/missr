@@ -16,6 +16,12 @@ def flagged_mnar(d, instrument=None):
     return mar(d, instrument=instrument).result == "evidence_of_mnar"
 
 
+# On MCAR/MAR data, "MNAR or MAR" counts against the check too: it should say
+# "no evidence of MNAR".
+def raises_mnar(d, instrument=None):
+    return mar(d, instrument=instrument).result in ("evidence_of_mnar", "mnar_or_mar")
+
+
 def flagged_not_mcar(d):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -42,15 +48,25 @@ def test_mar_flags_at_most_2_of_40_null_benchmarks(benchmarks, with_instrument):
     flagged = [
         i
         for i, d, inst in zip(null["id"], null["data"], null["instrument"])
-        if flagged_mnar(d, inst if with_instrument else None)
+        if raises_mnar(d, inst if with_instrument else None)
     ]
     assert len(flagged) <= 2, flagged
 
 
-def test_mar_with_instruments_flags_every_mnar_benchmark(benchmarks):
+def test_mar_with_instruments_never_calls_an_mnar_benchmark_mar(benchmarks):
+    # Two MNAR benchmarks are caught only by the score test, and their
+    # missingness bends with the fully recorded columns, so the honest answer
+    # there is "MNAR or MAR". Every other one must be flagged as MNAR.
     sets = benchmarks[benchmarks["mechanism"] == "MNAR"]
-    missed = [i for i, d, inst in zip(sets["id"], sets["data"], sets["instrument"]) if not flagged_mnar(d, inst)]
+    results = {i: mar(d, instrument=inst).result for i, d, inst in zip(sets["id"], sets["data"], sets["instrument"])}
+    missed = [i for i, r in results.items() if r not in ("evidence_of_mnar", "mnar_or_mar")]
     assert missed == []
+    assert sum(r == "evidence_of_mnar" for r in results.values()) >= 18
+
+
+def test_mar_without_instruments_raises_mnar_on_about_half(benchmarks):
+    sets = benchmarks[benchmarks["mechanism"] == "MNAR"]
+    assert sum(raises_mnar(d) for d in sets["data"]) >= 10
 
 
 def test_mcar_flags_at_most_1_of_20_mcar_benchmarks(benchmarks):
@@ -83,5 +99,7 @@ def test_missr_with_instruments(benchmarks):
     null = benchmarks[benchmarks["mechanism"] != "MNAR"]
     wrong = sum(m != truth for m, truth in zip(mechanisms(null), null["mechanism"]))
     assert wrong <= 3
-    mnar_sets = benchmarks[benchmarks["mechanism"] == "MNAR"]
-    assert all(m == "MNAR" for m in mechanisms(mnar_sets))
+    # None means "MNAR or MAR, unclear" here (see the mar() gate above).
+    got = mechanisms(benchmarks[benchmarks["mechanism"] == "MNAR"])
+    assert not any(m in ("MCAR", "MAR") for m in got)
+    assert sum(m == "MNAR" for m in got) >= 18

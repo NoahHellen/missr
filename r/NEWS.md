@@ -1,3 +1,34 @@
+# missr (development version)
+
+## Bug fixes
+
+* `mcar()` (and so `missr()`) no longer crashes when a column has only one
+  recorded value, e.g. a factor where only one level was ever recorded. Such
+  columns are left out of Little's test with a warning. A covariance matrix
+  that still cannot be inverted now gives an `NA` p-value instead of an
+  error.
+* `mcar()` no longer crashes on rows where every column is missing. That
+  pattern adds nothing to the statistic, as in Little (1988).
+* When the fully recorded columns almost perfectly separate missing from
+  recorded rows (e.g. a column is never missing in one year), the score
+  test now says so, instead of "the model could not be fitted (singular
+  matrix)".
+* The "confirm with a second test" tip now suggests an instrument for a
+  column that showed evidence of MNAR, not just the first column.
+* Warnings from `splines::ns()` about moving knots no longer reach the user.
+
+## Changes
+
+* New result `"MNAR or MAR"` (`overall$result == "mnar_or_mar"`). The score
+  test assumes the chance of a value being missing follows a straight line
+  on the logistic scale. When missingness bends instead, as in data missing
+  by design below some age, the score test used to report MNAR. Now each
+  score test is paired with a goodness-of-fit check, and when both reject,
+  the column is reported as "MNAR or MAR" and `missr()` returns
+  `mechanism = NA`. On data from `mice::ampute()` with MAR in both tails,
+  false MNAR verdicts fell from 25% to 7%. An instrument test that rejects
+  still counts as evidence of MNAR.
+
 # missr 2.1.0
 
 ## New features

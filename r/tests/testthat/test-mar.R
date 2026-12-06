@@ -189,3 +189,46 @@ test_that("healthcheck (MAR) is not flagged as MNAR", {
   res <- mar(healthcheck)
   expect_equal(res$overall$result, "no_evidence_of_mnar")
 })
+
+test_that("a score-test rejection is 'MNAR or MAR' when missingness bends", {
+  # MAR: y is missing whenever x < 8 (a step, not a logistic curve).
+  set.seed(1)
+  n <- 600
+  x <- runif(n, 0, 20)
+  y <- x + rnorm(n)
+  z <- rnorm(n)
+  y[x < 8 | runif(n) < 0.3] <- NA
+  res <- mar(data.frame(x, z, y))
+  expect_equal(res$overall$result, "mnar_or_mar")
+  expect_equal(res$overall$driven_by, "y")
+  expect_equal(res$tests$conclusion, "MNAR or MAR")
+  expect_match(res$tests$note, "bends")
+  expect_match(res$verdict, "^MNAR or MAR in `y`")
+  expect_output(print(res), "c\\(y = \"x\"\\)")
+})
+
+test_that("quasi-separation is reported as separation", {
+  # v is never missing when yr == 2.
+  set.seed(2)
+  n <- 300
+  yr <- rep(c(1, 2), each = 150)
+  w <- rnorm(n)
+  v <- w + rnorm(n)
+  v[yr == 1 & runif(n) < 0.4] <- NA
+  res <- mar(data.frame(yr, w, v))
+  expect_match(res$tests$note, "separate missing from recorded rows")
+})
+
+test_that("the confirm tip names a column with evidence of MNAR", {
+  x <- list(
+    overall = tibble::tibble(result = "evidence_of_mnar", driven_by = "b"),
+    tests = tibble::tibble(
+      variable = c("a", "b"), test = "score", instrument = NA_character_,
+      p_value = c(0.5, 0.001)
+    ),
+    candidates = tibble::tibble(
+      variable = c("a", "b"), candidate = c("ca", "cb"), correlation = 0.5
+    )
+  )
+  expect_match(instrument_advice(x)[3], "c\\(b = \"cb\"\\)")
+})

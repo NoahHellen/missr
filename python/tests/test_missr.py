@@ -144,3 +144,28 @@ def test_accepts_polars_style_frames(data):
             return data["healthcheck"]
 
     assert missr(Frame()).mechanism == "MAR"
+
+
+def test_missr_gives_no_mechanism_when_mnar_or_mar():
+    from test_mar import bending_mar_data
+
+    res = missr(bending_mar_data())
+    assert res.mechanism is None
+    assert res.verdict.startswith("Not MCAR. MNAR or MAR in `y`")
+    assert "MNAR or MAR, unclear" in str(res)
+
+
+def test_confirm_tip_names_a_column_with_evidence_of_mnar():
+    from types import SimpleNamespace
+
+    from missr._format import instrument_advice
+
+    res = SimpleNamespace(
+        result="evidence_of_mnar",
+        driven_by=["b"],
+        tests=pd.DataFrame(
+            {"variable": ["a", "b"], "test": "score", "instrument": [None, None], "p_value": [0.5, 0.001]}
+        ),
+        candidates=pd.DataFrame({"variable": ["a", "b"], "candidate": ["ca", "cb"], "correlation": 0.5}),
+    )
+    assert instrument_advice(res)[2] == '  Try: mar(data, instrument={"b": "cb"})'

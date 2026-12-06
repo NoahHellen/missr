@@ -218,3 +218,36 @@ def test_accepts_nullable_and_categorical_dtypes():
     res = mar(d)
     assert res.result in {"no_evidence_of_mnar", "evidence_of_mnar"}
     assert list(res.tests["variable"]) == ["k", "y"]
+
+
+def bending_mar_data():
+    # MAR: y is missing whenever x < 8 (a step, not a logistic curve).
+    rng = np.random.default_rng(1)
+    n = 600
+    x = rng.uniform(0, 20, n)
+    y = x + rng.normal(size=n)
+    z = rng.normal(size=n)
+    y[(x < 8) | (rng.uniform(size=n) < 0.3)] = np.nan
+    return pd.DataFrame({"x": x, "z": z, "y": y})
+
+
+def test_score_rejection_is_mnar_or_mar_when_missingness_bends():
+    res = mar(bending_mar_data())
+    assert res.result == "mnar_or_mar"
+    assert res.driven_by == ["y"]
+    assert list(res.tests["conclusion"]) == ["MNAR or MAR"]
+    assert "bends" in res.tests["note"].iloc[0]
+    assert res.verdict.startswith("MNAR or MAR in `y`")
+    assert 'instrument={"y": "x"}' in str(res)
+
+
+def test_quasi_separation_is_reported_as_separation():
+    # v is never missing when yr == 2.
+    rng = np.random.default_rng(2)
+    n = 300
+    yr = np.repeat([1.0, 2.0], n // 2)
+    w = rng.normal(size=n)
+    v = w + rng.normal(size=n)
+    v[(yr == 1) & (rng.uniform(size=n) < 0.4)] = np.nan
+    res = mar(pd.DataFrame({"yr": yr, "w": w, "v": v}))
+    assert "separate missing from recorded rows" in res.tests["note"].iloc[0]

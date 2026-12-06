@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -69,3 +71,28 @@ def test_logical_columns_are_not_warned_about():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         mcar(d)
+
+
+def test_mcar_leaves_out_columns_with_one_recorded_value():
+    # `b` has zero variance, which used to make Sigma singular.
+    d = pd.DataFrame(
+        {
+            "a": [1, 2, 3, 4, 5, 6, np.nan, 8],
+            "b": [1, 1, np.nan, 1, 1, 1, 1, np.nan],
+            "c": [2, 5, 6, 9, 10, 11, 14, np.nan],
+        }
+    )
+    with pytest.warns(UserWarning, match="only one recorded value"):
+        res = mcar(d)
+    assert np.isfinite(res.p_value)
+    assert res.statistic == pytest.approx(mcar(d[["a", "c"]]).statistic)
+
+
+def test_mcar_gives_nan_when_no_gaps_are_left():
+    d = pd.DataFrame({"a": [1.0, 2, 3, 4], "b": [1, np.nan, 1, 1]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res = mcar(d)
+    assert np.isnan(res.p_value)
+    assert "Could not test" in res.verdict
+    assert "degrees of freedom: NA" in res.summary(verbose=True)
