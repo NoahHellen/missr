@@ -18,7 +18,7 @@ Only affects printing: the returned object always holds every number.}
 }
 \value{
 An object of class \code{missr_mcar}, a list with:
-\item{verdict}{The plain-English verdict.}
+\item{verdict}{The verdict.}
 \item{statistic}{The d^2 statistic}
 \item{degrees_freedom}{Degrees of freedom of chi-squared distribution}
 \item{p_value}{P-value of the test}
@@ -28,7 +28,7 @@ An object of class \code{missr_mcar}, a list with:
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
 \code{mcar()} performs Little's test of whether missing data are missing
-completely at random (MCAR). It prints one plain-English verdict:
+completely at random (MCAR). It prints one verdict:
 \itemize{
 \item "Evidence the data are not MCAR": the recorded values differ between
 rows with and without missing values.

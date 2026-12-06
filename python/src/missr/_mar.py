@@ -60,7 +60,7 @@ class MarResult:
     Attributes
     ----------
     verdict : str
-        The plain-English verdict.
+        The verdict.
     result : str
         ``"evidence_of_mnar"``, ``"no_evidence_of_mnar"`` or ``"not_testable"``.
     driven_by : list
@@ -367,7 +367,7 @@ _MAR_DOC = """Test whether missing data are missing at random (MAR) or not (MNAR
 
     :func:`mar` and :func:`mnar` run the same tests and give the same answer;
     use whichever name matches the question you are asking. The result is one
-    plain-English verdict for the whole data frame:
+    verdict for the whole data frame:
 
     * "Evidence of MNAR in `x`": whether a value of `x` is missing appears to
       depend on the missing value itself.

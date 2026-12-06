@@ -21,7 +21,7 @@ class MissrResult:
     Attributes
     ----------
     verdict : str
-        The plain-English verdict.
+        The verdict.
     mechanism : str or None
         ``"MCAR"``, ``"MAR"`` or ``"MNAR"``: the mechanism the data are most
         consistent with. None if the data could not be tested.
@@ -134,7 +134,7 @@ def missr(data, instrument: dict | None = None, alpha: float = 0.05, verbose: bo
     """Find how data went missing: MCAR, MAR or MNAR.
 
     Runs :func:`mcar` and :func:`mar` on the same data and combines them into
-    a single plain-English verdict:
+    a single verdict:
 
     * "Consistent with MCAR": no evidence against MCAR and no evidence of MNAR.
     * "Not MCAR, consistent with MAR": the data are not MCAR, but there is no

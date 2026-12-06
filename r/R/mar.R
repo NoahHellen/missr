@@ -5,7 +5,7 @@
 #'
 #' `mar()` and [mnar()] run the same tests and give the same answer. Use
 #' whichever name matches the question you are asking. The result is one
-#' plain-English verdict for the whole data frame:
+#' verdict for the whole data frame:
 #'
 #' * "Evidence of MNAR in `x`": whether a value of `x` is missing appears
 #'   to depend on the missing value itself.
@@ -87,7 +87,7 @@
 #'   holds every number.
 #'
 #' @return An object of class `missr_mar`, a list with:
-#' \item{verdict}{The plain-English verdict.}
+#' \item{verdict}{The verdict.}
 #' \item{overall}{A one-row [tibble::tibble()] with `result`
 #'   (`"evidence_of_mnar"`, `"no_evidence_of_mnar"` or `"not_testable"`) and
 #'   `driven_by` (the columns with evidence of MNAR).}

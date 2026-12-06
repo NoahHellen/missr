@@ -20,7 +20,7 @@ class McarResult:
     Attributes
     ----------
     verdict : str
-        The plain-English verdict.
+        The verdict.
     statistic : float
         Little's d² statistic.
     degrees_freedom : int
@@ -104,7 +104,7 @@ def little_test(y: np.ndarray):
 def mcar(data, alpha: float = 0.05, verbose: bool = False) -> McarResult:
     """Little's test of whether missing data are missing completely at random.
 
-    Prints one plain-English verdict:
+    Prints one verdict:
 
     * "Evidence the data are not MCAR": the recorded values differ between
       rows with and without missing values.

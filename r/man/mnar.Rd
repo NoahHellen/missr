@@ -22,7 +22,7 @@ holds every number.}
 }
 \value{
 An object of class \code{missr_mar}, a list with:
-\item{verdict}{The plain-English verdict.}
+\item{verdict}{The verdict.}
 \item{overall}{A one-row \code{\link[tibble:tibble]{tibble::tibble()}} with \code{result}
 (\code{"evidence_of_mnar"}, \code{"no_evidence_of_mnar"} or \code{"not_testable"}) and
 \code{driven_by} (the columns with evidence of MNAR).}

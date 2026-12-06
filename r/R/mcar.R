@@ -3,7 +3,7 @@
 #' @description
 #' `r lifecycle::badge("stable")`
 #' `mcar()` performs Little's test of whether missing data are missing
-#' completely at random (MCAR). It prints one plain-English verdict:
+#' completely at random (MCAR). It prints one verdict:
 #'
 #' * "Evidence the data are not MCAR": the recorded values differ between
 #'   rows with and without missing values.
@@ -25,7 +25,7 @@
 #' @param debug A logical value used only for unit testing.
 #'
 #' @return An object of class `missr_mcar`, a list with:
-#' \item{verdict}{The plain-English verdict.}
+#' \item{verdict}{The verdict.}
 #' \item{statistic}{The d^2 statistic}
 #' \item{degrees_freedom}{Degrees of freedom of chi-squared distribution}
 #' \item{p_value}{P-value of the test}

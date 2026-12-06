@@ -1,4 +1,4 @@
-"""Plain-English verdicts and text formatting shared by the result classes."""
+"""Verdicts and text formatting shared by the result classes."""
 
 from __future__ import annotations
 
