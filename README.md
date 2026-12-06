@@ -1,6 +1,6 @@
 # missr <img src="r/man/figures/logo.png" align="right" height="138" alt="missr logo" />
 
-[![R downloads](https://cranlogs.r-pkg.org/badges/grand-total/missr?color=blue&label=R%20downloads)](https://r-pkg.org/pkg/missr)
+[![R downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcranlogs.r-pkg.org%2Fdownloads%2Ftotal%2F2000-01-01%3Alast-day%2Fmissr&query=%24%5B0%5D.downloads&label=R%20downloads&color=blue)](https://r-pkg.org/pkg/missr)
 [![Python downloads](https://img.shields.io/pepy/dt/missr?label=Python%20downloads&color=blue)](https://pepy.tech/project/missr)
 [![codecov](https://codecov.io/gh/NoahHellen/missr/graph/badge.svg)](https://app.codecov.io/gh/NoahHellen/missr)
 [![R-CMD-check](https://github.com/NoahHellen/missr/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/NoahHellen/missr/actions/workflows/R-CMD-check.yaml)
