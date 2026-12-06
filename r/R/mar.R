@@ -9,6 +9,10 @@
 #'
 #' * "Evidence of MNAR in `x`": whether a value of `x` is missing appears
 #'   to depend on the missing value itself.
+#' * "MNAR or MAR in `x`": the score test found a pattern, but whether `x`
+#'   is missing also bends with the fully recorded columns (for example,
+#'   values missing only at young ages), so the pattern may just as well be
+#'   MAR. An instrument can tell them apart.
 #' * "No evidence of MNAR: the data are consistent with MAR". This does
 #'   not prove MAR; it means the tests found no problem.
 #' * "Could not test": with the reason.
@@ -16,9 +20,12 @@
 #' Set `verbose = TRUE` to also see the statistics, hypotheses and
 #' assumptions.
 #'
-#' **Name an instrument if you can.** Without one, `mar()` can miss MNAR: in
-#' missr's own benchmarks ([missr_benchmarks]) it caught about half of the
-#' clearly MNAR datasets on its own, and all of them with an instrument. An
+#' **Name an instrument if you can.** Without one, `mar()` often misses MNAR:
+#' in missr's own benchmarks ([missr_benchmarks]) it raised MNAR (clearly or
+#' as "MNAR or MAR") on about half of the clearly MNAR datasets on its own,
+#' and on data from outside the package it caught far fewer. With an
+#' instrument it flagged 18 of the 20 MNAR benchmarks and called the other 2
+#' "MNAR or MAR". An
 #' instrument is a fully recorded column that is linked to the column with
 #' gaps but does not itself affect whether values go missing, such as the
 #' same measurement taken earlier or from another source. If your data has
@@ -73,6 +80,16 @@
 #' together, and if any adjusted p-value is below `alpha` the verdict is
 #' "Evidence of MNAR".
 #'
+#' **When missingness bends.** The score test assumes that the chance a value
+#' is missing follows a straight line (on the logistic scale) in the fully
+#' recorded columns. If it bends instead, e.g. values are missing only below
+#' some age or at both extremes, the score test can mistake the bend for MNAR.
+#' So each score test is paired with a check that compares the straight-line
+#' model with a spline model (likelihood ratio test at level `alpha`). When
+#' both reject, the conclusion is "MNAR or MAR" rather than "Evidence of
+#' MNAR", because without an instrument the data cannot tell the two apart.
+#' An instrument test that rejects still counts as evidence of MNAR.
+#'
 #' Columns with gaps that are factors with more than two levels cannot be
 #' score-tested and are reported as "Not testable".
 #'
@@ -89,8 +106,9 @@
 #' @return An object of class `missr_mar`, a list with:
 #' \item{verdict}{The verdict.}
 #' \item{overall}{A one-row [tibble::tibble()] with `result`
-#'   (`"evidence_of_mnar"`, `"no_evidence_of_mnar"` or `"not_testable"`) and
-#'   `driven_by` (the columns with evidence of MNAR).}
+#'   (`"evidence_of_mnar"`, `"mnar_or_mar"`, `"no_evidence_of_mnar"` or
+#'   `"not_testable"`) and `driven_by` (the columns with evidence of MNAR, or
+#'   for `"mnar_or_mar"` the columns where it is unclear).}
 #' \item{tests}{A [tibble::tibble()] with one row per test: `variable`,
 #'   `test` (`"score"` or `"instrument"`), `instrument`, `statistic` (z for
 #'   the score test, likelihood ratio for the instrument test), `p_value`,

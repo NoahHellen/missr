@@ -6,7 +6,9 @@
 #   * optionally, an instrument test (in the spirit of Breunig 2019) when the
 #     user names an instrument for that column.
 # All p-values in one call are Holm-adjusted together and the whole data
-# frame gets one verdict.
+# frame gets one verdict. A score-test rejection is reported as "MNAR or
+# MAR" when missingness bends with the fully recorded columns, because a
+# linear logistic missingness model then cannot tell the two apart.
 
 # Input checks shared by mar() and mnar() ------------------------------------
 
@@ -109,7 +111,12 @@ build_design <- function(data, cols, spline_df = 0) {
     if (is.numeric(x)) {
       b <- NULL
       if (spline_df > 0 && length(unique(x)) >= 10) {
-        b <- tryCatch(splines::ns(x, df = spline_df), error = function(e) NULL)
+        # Many tied values (e.g. lots of zeros) make ns() warn that it moved
+        # knots; the basis is still valid, so keep the warning quiet.
+        b <- tryCatch(
+          suppressWarnings(splines::ns(x, df = spline_df)),
+          error = function(e) NULL
+        )
       }
       if (!is.null(b)) {
         colnames(b) <- paste0(col, "_ns", seq_len(ncol(b)))
@@ -175,9 +182,14 @@ score_test <- function(y, X, Xm = X) {
     stats::glm.fit(X, d, family = stats::binomial())
   )
   pi_hat <- fit_p$fitted.values
-  if (!fit_p$converged || any(!is.finite(fit_p$coefficients[!is.na(fit_p$coefficients)]))) {
+  # glm.fit can report convergence under quasi-complete separation (e.g.
+  # values are never missing in one year), with fitted probabilities pinned
+  # at 0 or 1. Treat that as separation too.
+  separated <- any(pi_hat < 1e-8 | pi_hat > 1 - 1e-8)
+  if (!fit_p$converged || separated ||
+    any(!is.finite(fit_p$coefficients[!is.na(fit_p$coefficients)]))) {
     return(untestable(
-      "the fully recorded columns separate missing from recorded rows perfectly"
+      "the fully recorded columns separate missing from recorded rows (almost) perfectly"
     ))
   }
 
@@ -220,6 +232,25 @@ score_test <- function(y, X, Xm = X) {
 
   z <- s / sqrt(n * sigma2)
   list(statistic = z, p_value = 2 * stats::pnorm(-abs(z)), note = NA_character_)
+}
+
+# Does whether y is missing follow a straight line (on the logistic scale) in
+# the fully recorded columns? Compare the linear logistic model the score test
+# assumes with an additive spline model by a likelihood ratio test. If
+# missingness bends (e.g. values missing only at young ages, or at both
+# extremes), the score test can mistake the bend for MNAR. Under MNAR,
+# missingness usually bends too, so a small p-value here means the score test
+# cannot tell MAR from MNAR. Returns the p-value, or NA if there is nothing to
+# bend (no numeric columns with enough distinct values).
+logistic_gof <- function(y, X_lin, X_flex) {
+  d <- as.numeric(!is.na(y))
+  fit0 <- suppressWarnings(stats::glm.fit(X_lin, d, family = stats::binomial()))
+  fit1 <- suppressWarnings(stats::glm.fit(X_flex, d, family = stats::binomial()))
+  df <- fit1$rank - fit0$rank
+  if (df < 1) {
+    return(NA_real_)
+  }
+  stats::pchisq(max(fit0$deviance - fit1$deviance, 0), df, lower.tail = FALSE)
 }
 
 untestable <- function(reason) {
@@ -313,6 +344,7 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.05) {
   # MNAR. Missingness model: linear logistic, as in Wang, Lu & Liu (2023).
   X_mean <- build_design(prep$data, prep$complete, spline_df = 3)
   rows <- list()
+  bend_p <- numeric(0) # goodness-of-fit p-value per test row (NA if none)
   for (g in prep$gappy) {
     y <- prep$data[[g]]
     if (is.factor(y) && nlevels(droplevels(y)) == 2) {
@@ -329,6 +361,11 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.05) {
       X_prop <- build_design(prep$data, others, spline_df = 0)
       res <- score_test(y, X_prop, X_mean)
     }
+    bend_p[length(rows) + 1] <- if (is.na(res$p_value)) {
+      NA_real_
+    } else {
+      logistic_gof(y, X_prop, build_design(prep$data, others, spline_df = 3))
+    }
     rows[[length(rows) + 1]] <- tibble::tibble(
       variable = g, test = "score", instrument = w_name,
       statistic = res$statistic, p_value = res$p_value, note = res$note
@@ -341,6 +378,7 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.05) {
         X_other <- build_design(prep$data, others, spline_df = 3)
         res <- instrument_test(y, X_other, prep$data[[w_name]])
       }
+      bend_p[length(rows) + 1] <- NA_real_
       rows[[length(rows) + 1]] <- tibble::tibble(
         variable = g, test = "instrument", instrument = w_name,
         statistic = res$statistic, p_value = res$p_value, note = res$note
@@ -351,19 +389,36 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.05) {
   tests$p_adjusted <- NA_real_
   ok <- !is.na(tests$p_value)
   tests$p_adjusted[ok] <- stats::p.adjust(tests$p_value[ok], method = "holm")
+  reject <- !is.na(tests$p_adjusted) & tests$p_adjusted < alpha
+  # A score-test rejection is ambiguous when missingness bends with the
+  # fully recorded columns: MAR with a bend looks the same as MNAR.
+  ambiguous <- reject & tests$test == "score" & !is.na(bend_p) & bend_p < alpha
   tests$conclusion <- ifelse(
     is.na(tests$p_adjusted), "Not testable",
-    ifelse(tests$p_adjusted < alpha, "Evidence of MNAR", "No evidence of MNAR")
+    ifelse(ambiguous, "MNAR or MAR",
+      ifelse(reject, "Evidence of MNAR", "No evidence of MNAR")
+    )
+  )
+  tests$note[ambiguous] <- paste0(
+    "whether values are missing bends with the fully recorded columns (p ",
+    ifelse(bend_p[ambiguous] < 0.001, "< 0.001",
+      paste("=", signif(bend_p[ambiguous], 2))
+    ),
+    "), which looks like MNAR to the score test; an instrument can tell ",
+    "them apart"
   )
   tests <- tests[, c(
     "variable", "test", "instrument", "statistic", "p_value",
     "p_adjusted", "conclusion", "note"
   )]
 
-  reject <- !is.na(tests$p_adjusted) & tests$p_adjusted < alpha
-  driven_by <- unique(tests$variable[reject])
-  result <- if (any(reject)) {
+  clear <- reject & !ambiguous
+  # A column with clear evidence from any test counts as MNAR.
+  driven_by <- unique(tests$variable[if (any(clear)) clear else ambiguous])
+  result <- if (any(clear)) {
     "evidence_of_mnar"
+  } else if (any(ambiguous)) {
+    "mnar_or_mar"
   } else if (!any(ok)) {
     "not_testable"
   } else {

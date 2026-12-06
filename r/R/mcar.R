@@ -14,6 +14,9 @@
 #'
 #' @details
 #' This function reproduces the d^2 statistic in equation (5) from \[1\].
+#' Columns with only one recorded value are left out (with a warning): they
+#' cannot show a difference in means and would make the covariance matrix
+#' singular. If the statistic still cannot be computed, the p-value is `NA`.
 #' This statistic is used to test for MCAR. Comments reference variables
 #' from `vignette("background")` (in brackets) to improve readability and
 #' traceability.
@@ -66,6 +69,22 @@ mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
   # Data matrix (D) with encoded non-numeric columns
   y <- data.frame(data.matrix(data))
 
+  # A column with only one recorded value has zero variance, which makes
+  # (hat{Sigma}) singular. Its recorded mean cannot differ between patterns,
+  # so it adds nothing to (d^2): leave it out.
+  constant <- vapply(y, function(v) length(unique(v[!is.na(v)])) < 2, logical(1))
+  if (any(constant)) {
+    warning(
+      "Left out of Little's test (only one recorded value): ",
+      paste0("`", names(y)[constant], "`", collapse = ", "), ".",
+      call. = FALSE
+    )
+    y <- y[!constant]
+  }
+  if (ncol(y) == 0 || !anyNA(y)) {
+    return(new_missr_mcar(NA_real_, NA_integer_, NA_real_, NA_integer_, alpha, verbose))
+  }
+
   # Number of variables (p)
   p <- ncol(y)
   if (debug) options(p = p)
@@ -107,15 +126,22 @@ mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
     group_mu <- colMeans(group_data, na.rm = TRUE) - mu
     group_mu <- group_mu[complete_cols]
 
-    # Find (tilde{Sigma^{-1}_{obs,j}})
-    inv_sigma <- solve(sigma[complete_cols, complete_cols, drop = FALSE])
-
     # Find (m_j)
     mj <- nrow(group_data)
 
-    # Edge case if pattern all NA
+    # Edge case if pattern all NA: no observed columns, so no contribution
     if (pj[j] > 0) {
-      d2j[j] <- mj * as.numeric(t(group_mu) %*% inv_sigma %*% group_mu)
+      # Find (tilde{Sigma^{-1}_{obs,j}}). If it is singular (e.g. columns
+      # that are exact combinations of each other) the statistic is undefined.
+      inv_sigma <- tryCatch(
+        solve(sigma[complete_cols, complete_cols, drop = FALSE]),
+        error = function(e) NULL
+      )
+      d2j[j] <- if (is.null(inv_sigma)) {
+        NA_real_
+      } else {
+        mj * as.numeric(t(group_mu) %*% inv_sigma %*% group_mu)
+      }
     } else {
       d2j[j] <- 0
     }
@@ -126,6 +152,10 @@ mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
   df <- sum(pj) - p
   p_val <- stats::pchisq(d2, df, lower.tail = FALSE)
 
+  new_missr_mcar(d2, df, p_val, total_miss, alpha, verbose)
+}
+
+new_missr_mcar <- function(d2, df, p_val, total_miss, alpha, verbose) {
   structure(
     list(
       verdict = mcar_verdict(p_val, alpha),

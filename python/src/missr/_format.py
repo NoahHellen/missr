@@ -106,6 +106,13 @@ def mar_verdict(result: str, driven_by: list, tests) -> str:
             f"Evidence of MNAR in {backtick(driven_by)}: whether a value is "
             "missing appears to depend on the missing value itself."
         )
+    if result == "mnar_or_mar":
+        return (
+            f"MNAR or MAR in {backtick(driven_by)}: whether a value is missing "
+            "depends either on the missing value itself (MNAR) or on the fully "
+            "recorded columns in a way the score test cannot model (MAR). An "
+            "instrument can tell them apart."
+        )
     if result == "no_evidence_of_mnar":
         untested = untested_variables(tests)
         out = "No evidence of MNAR: the data are consistent with MAR (this does not prove MAR)."
@@ -159,10 +166,39 @@ def instrument_advice(res, fn: str = "mar") -> list[str]:
                 exdent="  ",
             )
         return lines
-    if res.result == "evidence_of_mnar" and any(
-        v in res.driven_by for v in cand["variable"]
-    ):
-        return ["", "Tip: to confirm with a second test, name an instrument.", *try_line]
+    # Suggest an instrument for a column the verdict is about.
+    cand_driven = cand[cand["variable"].isin(res.driven_by)]
+    try_driven = []
+    if len(cand_driven) > 0:
+        v, c = cand_driven["variable"].iloc[0], cand_driven["candidate"].iloc[0]
+        try_driven = [f"  Try: {fn}(data, instrument={{{py_literal(v)}: {py_literal(c)}}})"]
+    if res.result == "evidence_of_mnar" and try_driven:
+        return ["", "Tip: to confirm with a second test, name an instrument.", *try_driven]
+    if res.result == "mnar_or_mar" and any(v in lacking for v in res.driven_by):
+        no_cand = [
+            v for v in res.driven_by if v in lacking and v not in set(cand_driven["variable"])
+        ]
+        lines = [""]
+        lines += wrap(
+            "Tip: an instrument can tell these apart: a fully recorded column "
+            "linked to the column with gaps that doesn't affect whether it is "
+            "missing (e.g. the same measurement from last year).",
+            exdent="  ",
+        )
+        if try_driven:
+            lines += try_driven
+            lines += wrap(
+                f"Only if `{c}` does not itself affect whether `{v}` is missing.",
+                indent="  ",
+                exdent="  ",
+            )
+        if no_cand:
+            lines += wrap(
+                f"No candidate for {backtick(no_cand)}: consider adding one to your data.",
+                indent="  ",
+                exdent="  ",
+            )
+        return lines
     return []
 
 
@@ -235,9 +271,9 @@ def mcar_details(res) -> list[str]:
     lines = [
         "Little's MCAR test. Null hypothesis: the data are MCAR.",
         f"  statistic (d^2):    {fmt_num(res.statistic)[0]}",
-        f"  degrees of freedom: {res.degrees_freedom}",
+        f"  degrees of freedom: {'NA' if res.degrees_freedom is None else res.degrees_freedom}",
         f"  p-value:            {fmt_p(res.p_value)[0]} (alpha = {fmt_alpha(res.alpha)})",
-        f"  missing patterns:   {res.missing_patterns}",
+        f"  missing patterns:   {'NA' if res.missing_patterns is None else res.missing_patterns}",
         "",
         "Assumptions:",
     ]

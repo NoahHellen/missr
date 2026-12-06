@@ -24,8 +24,9 @@ holds every number.}
 An object of class \code{missr_mar}, a list with:
 \item{verdict}{The verdict.}
 \item{overall}{A one-row \code{\link[tibble:tibble]{tibble::tibble()}} with \code{result}
-(\code{"evidence_of_mnar"}, \code{"no_evidence_of_mnar"} or \code{"not_testable"}) and
-\code{driven_by} (the columns with evidence of MNAR).}
+(\code{"evidence_of_mnar"}, \code{"mnar_or_mar"}, \code{"no_evidence_of_mnar"} or
+\code{"not_testable"}) and \code{driven_by} (the columns with evidence of MNAR, or
+for \code{"mnar_or_mar"} the columns where it is unclear).}
 \item{tests}{A \code{\link[tibble:tibble]{tibble::tibble()}} with one row per test: \code{variable},
 \code{test} (\code{"score"} or \code{"instrument"}), \code{instrument}, \code{statistic} (z for
 the score test, likelihood ratio for the instrument test), \code{p_value},

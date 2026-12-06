@@ -24,8 +24,9 @@ holds every number.}
 An object of class \code{missr_mar}, a list with:
 \item{verdict}{The verdict.}
 \item{overall}{A one-row \code{\link[tibble:tibble]{tibble::tibble()}} with \code{result}
-(\code{"evidence_of_mnar"}, \code{"no_evidence_of_mnar"} or \code{"not_testable"}) and
-\code{driven_by} (the columns with evidence of MNAR).}
+(\code{"evidence_of_mnar"}, \code{"mnar_or_mar"}, \code{"no_evidence_of_mnar"} or
+\code{"not_testable"}) and \code{driven_by} (the columns with evidence of MNAR, or
+for \code{"mnar_or_mar"} the columns where it is unclear).}
 \item{tests}{A \code{\link[tibble:tibble]{tibble::tibble()}} with one row per test: \code{variable},
 \code{test} (\code{"score"} or \code{"instrument"}), \code{instrument}, \code{statistic} (z for
 the score test, likelihood ratio for the instrument test), \code{p_value},
@@ -43,6 +44,10 @@ verdict for the whole data frame:
 \itemize{
 \item "Evidence of MNAR in \code{x}": whether a value of \code{x} is missing appears
 to depend on the missing value itself.
+\item "MNAR or MAR in \code{x}": the score test found a pattern, but whether \code{x}
+is missing also bends with the fully recorded columns (for example,
+values missing only at young ages), so the pattern may just as well be
+MAR. An instrument can tell them apart.
 \item "No evidence of MNAR: the data are consistent with MAR". This does
 not prove MAR; it means the tests found no problem.
 \item "Could not test": with the reason.
@@ -51,9 +56,12 @@ not prove MAR; it means the tests found no problem.
 Set \code{verbose = TRUE} to also see the statistics, hypotheses and
 assumptions.
 
-\strong{Name an instrument if you can.} Without one, \code{mar()} can miss MNAR: in
-missr's own benchmarks (\link{missr_benchmarks}) it caught about half of the
-clearly MNAR datasets on its own, and all of them with an instrument. An
+\strong{Name an instrument if you can.} Without one, \code{mar()} often misses MNAR:
+in missr's own benchmarks (\link{missr_benchmarks}) it raised MNAR (clearly or
+as "MNAR or MAR") on about half of the clearly MNAR datasets on its own,
+and on data from outside the package it caught far fewer. With an
+instrument it flagged 18 of the 20 MNAR benchmarks and called the other 2
+"MNAR or MAR". An
 instrument is a fully recorded column that is linked to the column with
 gaps but does not itself affect whether values go missing, such as the
 same measurement taken earlier or from another source. If your data has
@@ -108,6 +116,16 @@ gaps, using only fully recorded columns as covariates. This is slightly
 stricter than Rubin's definition of MAR. All p-values are Holm-adjusted
 together, and if any adjusted p-value is below \code{alpha} the verdict is
 "Evidence of MNAR".
+
+\strong{When missingness bends.} The score test assumes that the chance a value
+is missing follows a straight line (on the logistic scale) in the fully
+recorded columns. If it bends instead, e.g. values are missing only below
+some age or at both extremes, the score test can mistake the bend for MNAR.
+So each score test is paired with a check that compares the straight-line
+model with a spline model (likelihood ratio test at level \code{alpha}). When
+both reject, the conclusion is "MNAR or MAR" rather than "Evidence of
+MNAR", because without an instrument the data cannot tell the two apart.
+An instrument test that rejects still counts as evidence of MNAR.
 
 Columns with gaps that are factors with more than two levels cannot be
 score-tested and are reported as "Not testable".

@@ -24,7 +24,8 @@ holds every number.}
 An object of class \code{missr_result}, a list with:
 \item{verdict}{The verdict.}
 \item{mechanism}{\code{"MCAR"}, \code{"MAR"} or \code{"MNAR"}: the mechanism the data
-are most consistent with. \code{NA} if the data could not be tested.}
+are most consistent with. \code{NA} if the data could not be tested, or if
+it could be MAR or MNAR.}
 \item{mcar}{The full \code{\link[=mcar]{mcar()}} result.}
 \item{mar}{The full \code{\link[=mar]{mar()}} result.}
 \item{alpha, instrument, verbose}{The arguments used.}
@@ -41,6 +42,9 @@ verdict:
 evidence of MNAR.
 \item "Evidence of MNAR in \code{x}": whether a value of \code{x} is missing appears to
 depend on the missing value itself.
+\item "MNAR or MAR in \code{x}": the MNAR check found a pattern that could be
+either, because whether \code{x} is missing bends with the fully recorded
+columns (see \code{\link[=mar]{mar()}}). \code{mechanism} is \code{NA}; an instrument can settle it.
 \item "Could not test": with the reason.
 }
 
@@ -57,6 +61,7 @@ The two results are combined as follows:\tabular{lll}{
    no evidence against MCAR \tab no evidence of MNAR \tab MCAR \cr
    evidence the data are not MCAR \tab no evidence of MNAR \tab MAR \cr
    either \tab evidence of MNAR \tab MNAR \cr
+   either \tab MNAR or MAR \tab \code{NA} \cr
 }
 
 

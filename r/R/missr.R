@@ -12,6 +12,9 @@
 #'   evidence of MNAR.
 #' * "Evidence of MNAR in `x`": whether a value of `x` is missing appears to
 #'   depend on the missing value itself.
+#' * "MNAR or MAR in `x`": the MNAR check found a pattern that could be
+#'   either, because whether `x` is missing bends with the fully recorded
+#'   columns (see [mar()]). `mechanism` is `NA`; an instrument can settle it.
 #' * "Could not test": with the reason.
 #'
 #' None of these is proof. A test can only find evidence *against* a
@@ -29,6 +32,7 @@
 #' | no evidence against MCAR | no evidence of MNAR | MCAR |
 #' | evidence the data are not MCAR | no evidence of MNAR | MAR |
 #' | either | evidence of MNAR | MNAR |
+#' | either | MNAR or MAR | `NA` |
 #'
 #' Evidence of MNAR always wins, because Little's test can miss departures
 #' from MCAR that do not shift the averages of the recorded values.
@@ -47,7 +51,8 @@
 #' @return An object of class `missr_result`, a list with:
 #' \item{verdict}{The verdict.}
 #' \item{mechanism}{`"MCAR"`, `"MAR"` or `"MNAR"`: the mechanism the data
-#'   are most consistent with. `NA` if the data could not be tested.}
+#'   are most consistent with. `NA` if the data could not be tested, or if
+#'   it could be MAR or MNAR.}
 #' \item{mcar}{The full [mcar()] result.}
 #' \item{mar}{The full [mar()] result.}
 #' \item{alpha, instrument, verbose}{The arguments used.}
@@ -94,6 +99,16 @@ combine_results <- function(mcar_res, mar_res, alpha) {
 
   if (mar_result == "evidence_of_mnar") {
     return(list(mechanism = "MNAR", verdict = mar_res$verdict))
+  }
+  if (mar_result == "mnar_or_mar") {
+    lead <- if (is.na(mcar_p)) {
+      "Could not test for MCAR. "
+    } else if (mcar_p < alpha) {
+      "Not MCAR. "
+    } else {
+      "No evidence against MCAR from Little's test. "
+    }
+    return(list(mechanism = NA_character_, verdict = paste0(lead, mar_res$verdict)))
   }
 
   mar_note <- if (mar_result == "not_testable") {
@@ -213,6 +228,9 @@ step_summary_mar <- function(mar_res) {
     ),
     no_evidence_of_mnar = paste0(
       "no evidence of MNAR (smallest adjusted ", fmt_p_eq(p), ")"
+    ),
+    mnar_or_mar = paste0(
+      "MNAR or MAR, unclear (smallest adjusted ", fmt_p_eq(p), ")"
     ),
     not_testable = "could not test"
   )

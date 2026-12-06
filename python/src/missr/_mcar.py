@@ -23,8 +23,9 @@ class McarResult:
         The verdict.
     statistic : float
         Little's d² statistic.
-    degrees_freedom : int
-        Degrees of freedom of the chi-squared reference distribution.
+    degrees_freedom : int or None
+        Degrees of freedom of the chi-squared reference distribution (None if
+        no column with gaps is left to test).
     p_value : float
         P-value of the test (NaN if it could not be computed).
     missing_patterns : int
@@ -35,9 +36,9 @@ class McarResult:
 
     verdict: str
     statistic: float
-    degrees_freedom: int
+    degrees_freedom: int | None
     p_value: float
-    missing_patterns: int
+    missing_patterns: int | None
     alpha: float
     verbose: bool = False
 
@@ -96,7 +97,10 @@ def little_test(y: np.ndarray):
         diff = rows[:, cols].mean(axis=0) - mu[cols]
         inv = r_solve(sigma[np.ix_(cols, cols)])
         if inv is None:
-            return float("nan"), sum_pj - p, len(keys)
+            # Singular: the statistic is undefined, but keep counting the
+            # degrees of freedom over every pattern, as in R.
+            d2 = float("nan")
+            continue
         d2 += rows.shape[0] * float(diff @ inv @ diff)
     return d2, sum_pj - p, len(keys)
 
@@ -152,6 +156,31 @@ def mcar(data, alpha: float = 0.05, verbose: bool = False) -> McarResult:
             "Non-numeric columns encoded as integers - verify interpretable.",
             UserWarning,
             stacklevel=2,
+        )
+    # A column with only one recorded value has zero variance, which makes
+    # Sigma singular. Its recorded mean cannot differ between patterns, so it
+    # adds nothing to d²: leave it out.
+    constant = [
+        len(np.unique(y[~np.isnan(y[:, j]), j])) < 2 for j in range(y.shape[1])
+    ]
+    if any(constant):
+        names = [f"`{c}`" for c, k in zip(df.columns, constant) if k]
+        warnings.warn(
+            "Left out of Little's test (only one recorded value): " + ", ".join(names) + ".",
+            UserWarning,
+            stacklevel=2,
+        )
+        y = y[:, [not k for k in constant]]
+    if y.shape[1] == 0 or not np.isnan(y).any():
+        nan = float("nan")
+        return McarResult(
+            verdict=fmt.mcar_verdict(nan, alpha),
+            statistic=nan,
+            degrees_freedom=None,
+            p_value=nan,
+            missing_patterns=None,
+            alpha=alpha,
+            verbose=bool(verbose),
         )
     d2, dof, patterns = little_test(y)
     p_value = pchisq_upper(d2, dof)

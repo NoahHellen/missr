@@ -24,7 +24,8 @@ class MissrResult:
         The verdict.
     mechanism : str or None
         ``"MCAR"``, ``"MAR"`` or ``"MNAR"``: the mechanism the data are most
-        consistent with. None if the data could not be tested.
+        consistent with. None if the data could not be tested, or if it could
+        be MAR or MNAR.
     mcar : McarResult
         The full :func:`mcar` result.
     mar : MarResult
@@ -86,6 +87,8 @@ def _step_summary_mar(res: MarResult) -> str:
         return f"evidence of MNAR (smallest adjusted {fmt.fmt_p_eq(p)})"
     if res.result == "no_evidence_of_mnar":
         return f"no evidence of MNAR (smallest adjusted {fmt.fmt_p_eq(p)})"
+    if res.result == "mnar_or_mar":
+        return f"MNAR or MAR, unclear (smallest adjusted {fmt.fmt_p_eq(p)})"
     return "could not test"
 
 
@@ -96,6 +99,14 @@ def combine_results(mcar_res: McarResult, mar_res: MarResult, alpha: float):
 
     if mar_result == "evidence_of_mnar":
         return "MNAR", mar_res.verdict
+    if mar_result == "mnar_or_mar":
+        if math.isnan(mcar_p):
+            lead = "Could not test for MCAR. "
+        elif mcar_p < alpha:
+            lead = "Not MCAR. "
+        else:
+            lead = "No evidence against MCAR from Little's test. "
+        return None, lead + mar_res.verdict
 
     if mar_result == "not_testable":
         mar_note = " Could not test MAR against MNAR: " + re.sub(
@@ -141,6 +152,10 @@ def missr(data, instrument: dict | None = None, alpha: float = 0.05, verbose: bo
       evidence of MNAR.
     * "Evidence of MNAR in `x`": whether a value of `x` is missing appears to
       depend on the missing value itself.
+    * "MNAR or MAR in `x`": the MNAR check found a pattern that could be
+      either, because whether `x` is missing bends with the fully recorded
+      columns (see :func:`mar`). `mechanism` is None; an instrument can
+      settle it.
     * "Could not test": with the reason.
 
     None of these is proof. A test can only find evidence *against* a
@@ -153,6 +168,7 @@ def missr(data, instrument: dict | None = None, alpha: float = 0.05, verbose: bo
     no evidence against MCAR    no evidence of MNAR  MCAR
     evidence data are not MCAR  no evidence of MNAR  MAR
     either                      evidence of MNAR     MNAR
+    either                      MNAR or MAR          None
     ==========================  ===================  =========
 
     Evidence of MNAR always wins, because Little's test can miss departures

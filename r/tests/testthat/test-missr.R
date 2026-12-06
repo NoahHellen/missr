@@ -135,3 +135,16 @@ test_that("missr() labels the example datasets correctly", {
     "MNAR"
   )
 })
+
+test_that("missr() gives no mechanism when it is MNAR or MAR", {
+  set.seed(1)
+  n <- 600
+  x <- runif(n, 0, 20)
+  y <- x + rnorm(n)
+  z <- rnorm(n)
+  y[x < 8 | runif(n) < 0.3] <- NA
+  res <- missr(data.frame(x, z, y))
+  expect_true(is.na(res$mechanism))
+  expect_match(res$verdict, "^Not MCAR\\. MNAR or MAR in `y`")
+  expect_output(print(res), "MNAR or MAR, unclear")
+})

@@ -8,7 +8,9 @@ For each column with gaps ("gappy" column) we run:
   user names an instrument for that column.
 
 All p-values in one call are Holm-adjusted together and the whole data frame
-gets one verdict.
+gets one verdict. A score-test rejection is reported as "MNAR or MAR" when
+missingness bends with the fully recorded columns, because a linear logistic
+missingness model then cannot tell the two apart.
 """
 
 from __future__ import annotations
@@ -62,9 +64,11 @@ class MarResult:
     verdict : str
         The verdict.
     result : str
-        ``"evidence_of_mnar"``, ``"no_evidence_of_mnar"`` or ``"not_testable"``.
+        ``"evidence_of_mnar"``, ``"mnar_or_mar"``, ``"no_evidence_of_mnar"`` or
+        ``"not_testable"``.
     driven_by : list
-        The columns with evidence of MNAR.
+        The columns with evidence of MNAR, or for ``"mnar_or_mar"`` the
+        columns where it is unclear.
     tests : pandas.DataFrame
         One row per test: ``variable``, ``test`` (``"score"`` or
         ``"instrument"``), ``instrument``, ``statistic`` (z for the score test,
@@ -177,9 +181,17 @@ def score_test(y: np.ndarray, X: np.ndarray, Xm: np.ndarray | None = None) -> di
     fit_p = glm_binomial(X, d)
     pi_hat = fit_p["fitted"]
     coef = fit_p["coef"]
-    if not fit_p["converged"] or not np.all(np.isfinite(coef[~np.isnan(coef)])):
+    # IRLS can report convergence under quasi-complete separation (e.g. values
+    # are never missing in one year), with fitted probabilities pinned at 0 or
+    # 1. Treat that as separation too.
+    separated = bool(np.any((pi_hat < 1e-8) | (pi_hat > 1 - 1e-8)))
+    if (
+        not fit_p["converged"]
+        or separated
+        or not np.all(np.isfinite(coef[~np.isnan(coef)]))
+    ):
         return untestable(
-            "the fully recorded columns separate missing from recorded rows perfectly"
+            "the fully recorded columns separate missing from recorded rows (almost) perfectly"
         )
 
     theta, _ = lsfit(Xm[obs], y[obs])
@@ -221,6 +233,26 @@ def score_test(y: np.ndarray, X: np.ndarray, Xm: np.ndarray | None = None) -> di
         )
     z = s / math.sqrt(n * sigma2)
     return {"statistic": float(z), "p_value": float(2 * stats.norm.cdf(-abs(z))), "note": None}
+
+
+@quiet_fp
+def logistic_gof(y: np.ndarray, X_lin: np.ndarray, X_flex: np.ndarray) -> float:
+    """Does whether y is missing follow a straight line in the complete columns?
+
+    Compares the linear logistic model the score test assumes with an additive
+    spline model by a likelihood ratio test. If missingness bends (e.g. values
+    missing only at young ages, or at both extremes), the score test can
+    mistake the bend for MNAR. Under MNAR, missingness usually bends too, so a
+    small p-value means the score test cannot tell MAR from MNAR. NaN if there
+    is nothing to bend.
+    """
+    d = (~np.isnan(y)).astype(float)
+    fit0 = glm_binomial(X_lin, d)
+    fit1 = glm_binomial(X_flex, d)
+    df = fit1["rank"] - fit0["rank"]
+    if df < 1:
+        return math.nan
+    return pchisq_upper(max(fit0["deviance"] - fit1["deviance"], 0.0), df)
 
 
 # Instrument test ------------------------------------------------------------------
@@ -301,6 +333,7 @@ def run_mar_tests(data, instrument=None, alpha: float = 0.05) -> dict:
     # MNAR. Missingness model: linear logistic, as in Wang, Lu & Liu (2023).
     X_mean = build_design(prep, prep.complete, spline_df=3)
     rows = []
+    bend_p = []  # goodness-of-fit p-value per test row (NaN if none)
     for g in prep.gappy:
         y = None
         if prep.kinds[g] == "numeric":
@@ -317,8 +350,14 @@ def run_mar_tests(data, instrument=None, alpha: float = 0.05) -> dict:
         if y is None:
             res = untestable("the score test needs a numeric column")
         else:
-            res = score_test(y, build_design(prep, others, spline_df=0), X_mean)
+            X_prop = build_design(prep, others, spline_df=0)
+            res = score_test(y, X_prop, X_mean)
         rows.append({"variable": g, "test": "score", "instrument": w_name, **res})
+        bend_p.append(
+            math.nan
+            if math.isnan(res["p_value"])
+            else logistic_gof(y, X_prop, build_design(prep, others, spline_df=3))
+        )
 
         if w_name is not None:
             if y is None:
@@ -328,6 +367,7 @@ def run_mar_tests(data, instrument=None, alpha: float = 0.05) -> dict:
                 res = instrument_test(y, X_other, prep.values[w_name])
             res.pop("strength", None)
             rows.append({"variable": g, "test": "instrument", "instrument": w_name, **res})
+            bend_p.append(math.nan)
 
     tests = pd.DataFrame(rows, columns=["variable", "test", "instrument", "statistic", "p_value", "note"])
     tests = tests.astype({"statistic": float, "p_value": float})
@@ -336,17 +376,37 @@ def run_mar_tests(data, instrument=None, alpha: float = 0.05) -> dict:
     p_adj = np.full(len(p), np.nan)
     p_adj[ok] = holm(p[ok])
     tests["p_adjusted"] = p_adj
+    reject = ~np.isnan(p_adj) & (p_adj < alpha)
+    # A score-test rejection is ambiguous when missingness bends with the
+    # fully recorded columns: MAR with a bend looks the same as MNAR.
+    bend = np.array(bend_p, dtype=float)
+    with np.errstate(invalid="ignore"):
+        ambiguous = reject & (tests["test"] == "score").to_numpy() & (bend < alpha)
     tests["conclusion"] = np.where(
         np.isnan(p_adj),
         "Not testable",
-        np.where(p_adj < alpha, "Evidence of MNAR", "No evidence of MNAR"),
+        np.where(
+            ambiguous,
+            "MNAR or MAR",
+            np.where(reject, "Evidence of MNAR", "No evidence of MNAR"),
+        ),
     )
+    tests["note"] = tests["note"].astype(object)
+    for i in np.flatnonzero(ambiguous):
+        tests.loc[tests.index[i], "note"] = (
+            "whether values are missing bends with the fully recorded columns "
+            f"({fmt.fmt_p_eq(bend[i]) if bend[i] < 0.001 else 'p = ' + repr(float(f'{bend[i]:.2g}'))}), "
+            "which looks like MNAR to the score test; an instrument can tell them apart"
+        )
     tests = tests[TEST_COLUMNS]
 
-    reject = ~np.isnan(p_adj) & (p_adj < alpha)
-    driven_by = list(dict.fromkeys(tests["variable"][reject]))
-    if reject.any():
+    clear = reject & ~ambiguous
+    # A column with clear evidence from any test counts as MNAR.
+    driven_by = list(dict.fromkeys(tests["variable"][clear if clear.any() else ambiguous]))
+    if clear.any():
         result = "evidence_of_mnar"
+    elif ambiguous.any():
+        result = "mnar_or_mar"
     elif not ok.any():
         result = "not_testable"
     else:
@@ -371,14 +431,20 @@ _MAR_DOC = """Test whether missing data are missing at random (MAR) or not (MNAR
 
     * "Evidence of MNAR in `x`": whether a value of `x` is missing appears to
       depend on the missing value itself.
+    * "MNAR or MAR in `x`": the score test found a pattern, but whether `x`
+      is missing also bends with the fully recorded columns (for example,
+      values missing only at young ages), so the pattern may just as well be
+      MAR. An instrument can tell them apart.
     * "No evidence of MNAR: the data are consistent with MAR". This does not
       prove MAR; it means the tests found no problem.
     * "Could not test": with the reason.
 
-    **Name an instrument if you can.** Without one, the check can miss MNAR:
-    in missr's own benchmarks (:func:`load_benchmarks`) it caught about half
-    of the clearly MNAR datasets on its own, and all of them with an
-    instrument. An instrument is a fully recorded column that is linked to the
+    **Name an instrument if you can.** Without one, the check often misses
+    MNAR: in missr's own benchmarks (:func:`load_benchmarks`) it raised MNAR
+    (clearly or as "MNAR or MAR") on about half of the clearly MNAR datasets
+    on its own, and on data from outside the package it caught far fewer.
+    With an instrument it flagged 18 of the 20 MNAR benchmarks and called the
+    other 2 "MNAR or MAR". An instrument is a fully recorded column that is linked to the
     column with gaps but does not itself affect whether values go missing,
     such as the same measurement taken earlier or from another source.
 
@@ -408,6 +474,15 @@ _MAR_DOC = """Test whether missing data are missing at random (MAR) or not (MNAR
     The tests run once per column with gaps, using only fully recorded
     columns as covariates. All p-values are Holm-adjusted together, and if any
     adjusted p-value is below `alpha` the verdict is "Evidence of MNAR".
+
+    **When missingness bends.** The score test assumes that the chance a value
+    is missing follows a straight line (on the logistic scale) in the fully
+    recorded columns. If it bends instead, e.g. values are missing only below
+    some age, the score test can mistake the bend for MNAR. So each score
+    test is paired with a check comparing the straight-line model with a
+    spline model (likelihood ratio test at level `alpha`). When both reject,
+    the conclusion is "MNAR or MAR" rather than "Evidence of MNAR". An
+    instrument test that rejects still counts as evidence of MNAR.
     Categorical columns with gaps and more than two levels cannot be
     score-tested and are reported as "Not testable".
 
