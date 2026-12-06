@@ -3,9 +3,8 @@
 [![PyPI](https://img.shields.io/pypi/v/missr)](https://pypi.org/project/missr/)
 [![CRAN status](https://www.r-pkg.org/badges/version/missr)](https://cran.r-project.org/package=missr)
 
-missr tells you how your data went missing, in plain English: missing
-completely at random (MCAR), missing at random (MAR), or missing not at
-random (MNAR).
+missr tells you how your data went missing: missing completely at
+random (MCAR), missing at random (MAR), or missing not at random (MNAR).
 
 This is the Python version of the [missr R package](https://cran.r-project.org/package=missr).
 It runs the same tests and gives the same answers.
@@ -48,7 +47,7 @@ whether it goes missing, such as the same measurement from last year.
 res = missr(load_dataset("companydata"),
             instrument={"employees": "employees_last_year"})
 res.mechanism        # 'MNAR'
-res.verdict          # the plain-English verdict
+res.verdict          # the verdict
 res.mar.tests        # a DataFrame of every test
 ```
 

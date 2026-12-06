@@ -22,7 +22,7 @@ holds every number.}
 }
 \value{
 An object of class \code{missr_mar}, a list with:
-\item{verdict}{The plain-English verdict.}
+\item{verdict}{The verdict.}
 \item{overall}{A one-row \code{\link[tibble:tibble]{tibble::tibble()}} with \code{result}
 (\code{"evidence_of_mnar"}, \code{"no_evidence_of_mnar"} or \code{"not_testable"}) and
 \code{driven_by} (the columns with evidence of MNAR).}
@@ -39,7 +39,7 @@ not used.}
 
 \code{mar()} and \code{\link[=mnar]{mnar()}} run the same tests and give the same answer. Use
 whichever name matches the question you are asking. The result is one
-plain-English verdict for the whole data frame:
+verdict for the whole data frame:
 \itemize{
 \item "Evidence of MNAR in \code{x}": whether a value of \code{x} is missing appears
 to depend on the missing value itself.

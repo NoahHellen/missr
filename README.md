@@ -1,19 +1,13 @@
 # missr <img src="r/man/figures/logo.png" align="right" height="138" alt="missr logo" />
 
-[![CRAN status](https://www.r-pkg.org/badges/version/missr)](https://cran.r-project.org/package=missr)
-[![CRAN total downloads](https://cranlogs.r-pkg.org/badges/grand-total/missr?color=blue&label=CRAN%20downloads)](https://r-pkg.org/pkg/missr)
-[![CRAN monthly downloads](https://cranlogs.r-pkg.org/badges/last-month/missr?color=blue&label=CRAN%20downloads)](https://r-pkg.org/pkg/missr)
+[![R downloads](https://cranlogs.r-pkg.org/badges/grand-total/missr?color=blue&label=R%20downloads)](https://r-pkg.org/pkg/missr)
+[![Python downloads](https://img.shields.io/pepy/dt/missr?label=Python%20downloads&color=blue)](https://pepy.tech/project/missr)
+[![codecov](https://codecov.io/gh/NoahHellen/missr/graph/badge.svg)](https://app.codecov.io/gh/NoahHellen/missr)
 [![R-CMD-check](https://github.com/NoahHellen/missr/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/NoahHellen/missr/actions/workflows/R-CMD-check.yaml)
-[![Codecov test coverage](https://codecov.io/gh/NoahHellen/missr/graph/badge.svg)](https://app.codecov.io/gh/NoahHellen/missr)
-[![PyPI](https://img.shields.io/pypi/v/missr?color=blue)](https://pypi.org/project/missr/)
-[![PyPI total downloads](https://img.shields.io/pepy/dt/missr?label=PyPI%20downloads&color=blue)](https://pepy.tech/project/missr)
-[![PyPI monthly downloads](https://img.shields.io/pypi/dm/missr?label=PyPI%20downloads&color=blue)](https://pypistats.org/packages/missr)
-[![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](https://pypi.org/project/missr/)
 [![python-tests](https://github.com/NoahHellen/missr/actions/workflows/python-tests.yaml/badge.svg)](https://github.com/NoahHellen/missr/actions/workflows/python-tests.yaml)
 
-missr tells you how your data went missing, in plain English: missing
-completely at random (MCAR), missing at random (MAR), or missing not at
-random (MNAR).
+missr tells you how your data went missing: missing completely at
+random (MCAR), missing at random (MAR), or missing not at random (MNAR).
 
 missr is available for both R and Python. The two packages run the same
 tests and give the same answers.

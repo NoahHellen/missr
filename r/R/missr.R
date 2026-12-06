@@ -4,7 +4,7 @@
 #' `r lifecycle::badge("experimental")`
 #'
 #' `missr()` is the one-call entry point to the package. It runs [mcar()] and
-#' [mar()] on the same data and combines them into a single plain-English
+#' [mar()] on the same data and combines them into a single
 #' verdict:
 #'
 #' * "Consistent with MCAR": no evidence against MCAR and no evidence of MNAR.
@@ -45,7 +45,7 @@
 #' @inheritParams mar
 #'
 #' @return An object of class `missr_result`, a list with:
-#' \item{verdict}{The plain-English verdict.}
+#' \item{verdict}{The verdict.}
 #' \item{mechanism}{`"MCAR"`, `"MAR"` or `"MNAR"`: the mechanism the data
 #'   are most consistent with. `NA` if the data could not be tested.}
 #' \item{mcar}{The full [mcar()] result.}

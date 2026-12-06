@@ -1,4 +1,4 @@
-"""missr: find how your data went missing (MCAR, MAR or MNAR), in plain English.
+"""missr: find how your data went missing (MCAR, MAR or MNAR).
 
 >>> from missr import missr, load_dataset
 >>> missr(load_dataset("healthcheck"))  # doctest: +ELLIPSIS

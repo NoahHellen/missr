@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "missr"
 version = "2.1.0"
-description = "Test missing data mechanisms (MCAR, MAR, MNAR) with plain-English verdicts."
+description = "Test missing data mechanisms (MCAR, MAR, MNAR)."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

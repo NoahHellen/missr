@@ -16,7 +16,7 @@ stable](https://img.shields.io/badge/lifecycle-stable-brightgreen.svg)](https://
 downloads](https://cranlogs.r-pkg.org/badges/grand-total/missr?color=blue)](https://r-pkg.org/pkg/missr)
 <!-- badges: end -->
 
-missr tests how your data went missing, and tells you in plain English:
+missr tests how your data went missing:
 
 - `missr()`: one call that runs the tests below and reports whether the
   data are consistent with MCAR, MAR or MNAR.

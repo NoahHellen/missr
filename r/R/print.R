@@ -1,4 +1,4 @@
-# Plain-English verdicts and print methods shared by mar(), mnar(), mcar().
+# Verdicts and print methods shared by mar(), mnar(), mcar().
 
 instrument_explainer <- paste(
   "An instrument is a fully recorded column that is linked to the column",

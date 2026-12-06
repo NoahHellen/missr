@@ -22,7 +22,7 @@ holds every number.}
 }
 \value{
 An object of class \code{missr_result}, a list with:
-\item{verdict}{The plain-English verdict.}
+\item{verdict}{The verdict.}
 \item{mechanism}{\code{"MCAR"}, \code{"MAR"} or \code{"MNAR"}: the mechanism the data
 are most consistent with. \code{NA} if the data could not be tested.}
 \item{mcar}{The full \code{\link[=mcar]{mcar()}} result.}
@@ -33,7 +33,7 @@ are most consistent with. \code{NA} if the data could not be tested.}
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
 
 \code{missr()} is the one-call entry point to the package. It runs \code{\link[=mcar]{mcar()}} and
-\code{\link[=mar]{mar()}} on the same data and combines them into a single plain-English
+\code{\link[=mar]{mar()}} on the same data and combines them into a single
 verdict:
 \itemize{
 \item "Consistent with MCAR": no evidence against MCAR and no evidence of MNAR.
