@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">missr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -289,9 +289,11 @@ is left out of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
 in the missingness model, and the test becomes much more powerful.
 Without one, only the straight-line shape of the missingness model
-separates MAR from MNAR, and the test catches about half of clear MNAR
-cases in missr’s benchmarks. A rejection can also mean that the working
-models are wrong.</p>
+separates MAR from MNAR. On data from outside the package, the score
+test alone then said MNAR about as often on MAR data as on MNAR data,
+and a rejection can also mean that the working models are wrong. So
+missr treats a score-test rejection on its own as a sign to follow up
+with an instrument, never as an answer.</p>
 </div>
 <div class="section level3">
 <h3 id="the-instrument-test">The instrument test<a class="anchor" aria-label="anchor" href="#the-instrument-test"></a>
@@ -306,7 +308,16 @@ not last year’s, that makes people skip the question.</p>
 should not help predict which values are missing. Under MNAR it does,
 because it carries information about the missing values.
 <code><a href="../reference/mar.html">mar()</a></code> checks this with a likelihood ratio test of two
-logistic models, after Breunig [7].</p>
+logistic models, after Breunig [7]. The instrument enters as a straight
+line and a square, so the test also catches values going missing at both
+extremes.</p>
+<p>Finding nothing only rules MNAR out if the test had enough data to
+find it. missr works out the test’s power: its chance of detecting MNAR
+where the odds of a value going missing double for each standard
+deviation of the value. MNAR is ruled out only when the test finds
+nothing and the power is at least 80%. Otherwise missr says it can’t
+tell, and that more rows or a more closely linked instrument would
+help.</p>
 <p>Whether a column is a valid instrument cannot be checked from the
 data. The column most linked to the column with gaps is often the one
 that drives its missingness, and using it would cause false alarms. So
@@ -318,10 +329,35 @@ from an earlier time.</p>
 <h3 id="one-verdict-for-the-whole-data-frame">One verdict for the whole data frame<a class="anchor" aria-label="anchor" href="#one-verdict-for-the-whole-data-frame"></a>
 </h3>
 <p>MAR and MNAR describe the whole data frame. <code><a href="../reference/mar.html">mar()</a></code> runs
-its tests once per column with gaps, adjusts all the p-values together
-(Holm), and reports “Evidence of MNAR” if any adjusted p-value is below
-<code>alpha</code>.</p>
+its tests once per column with gaps and adjusts all the p-values
+together (Holm). It reports MNAR if any instrument test rejects, and
+rules MNAR out only if it is ruled out for every column with gaps. The
+default level is <code>alpha = 0.01</code>.</p>
 </div>
+</div>
+<div class="section level2">
+<h2 id="when-missr-is-confident">When missr is confident<a class="anchor" aria-label="anchor" href="#when-missr-is-confident"></a>
+</h2>
+<p><code><a href="../reference/missr.html">missr()</a></code> combines the tests and only names a mechanism
+when it is confident:</p>
+<ul>
+<li>
+<strong>Not MCAR</strong>: Little’s test finds a difference, or the
+gaps follow a fully recorded column. The second check fits a logistic
+model of whether a value is missing on each recorded column (a spline
+for numeric columns), so it also catches gaps at both extremes of a
+recorded column, which Little’s test misses.</li>
+<li>
+<strong>MNAR</strong>: an instrument test finds it.</li>
+<li>
+<strong>MAR</strong>: not MCAR, and instrument tests rule MNAR
+out.</li>
+<li>
+<strong>MCAR</strong>: neither check finds a link, Little’s test had
+at least 80% power to find a difference of half a standard deviation,
+and instrument tests rule MNAR out.</li>
+</ul>
+<p>In every other case it says it can’t tell, and what would help.</p>
 </div>
 <div class="section level2">
 <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>

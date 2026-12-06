@@ -94,14 +94,21 @@ table(missr_benchmarks$mechanism)
 i <- which(missr_benchmarks$id == "mnar_quakes_01")
 d <- missr_benchmarks$data[[i]]
 mar(d)
-#> Evidence of MNAR in `mag`: whether a value is missing appears to depend on the missing value itself.
+#> Can't tell whether the data are MAR or MNAR. The MNAR check found nothing,
+#> but it isn't strong enough here to rule MNAR out.
 #> 
-#> Tip: to confirm with a second test, name an instrument.
+#> What would help:
+#> - An instrument for `mag`. An instrument is a fully recorded column that is
+#>   linked to the column with gaps but doesn't itself affect whether values
+#>   go missing. For example, last year's staff count is an instrument for
+#>   this year's.
 #>   Try: mar(data, instrument = c(mag = "stations"))
+#>   Only if `stations` doesn't itself affect whether `mag` is missing.
 #> 
 #> For the statistics behind this, use verbose = TRUE.
 mar(d, instrument = missr_benchmarks$instrument[[i]])
-#> Evidence of MNAR in `mag`: whether a value is missing appears to depend on the missing value itself.
+#> MNAR in `mag` (confident): whether a value is missing depends on the
+#> missing value itself.
 #> 
 #> For the statistics behind this, use verbose = TRUE.
 ```

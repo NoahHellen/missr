@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">missr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,37 @@
       <small>Source: <a href="https://github.com/NoahHellen/missr/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="2.2.0" id="missr-220">missr 2.2.0<a class="anchor" aria-label="anchor" href="#missr-220"></a></h2>
+<p>missr now only names a mechanism when it is confident. Otherwise it says it can’t tell, and what would help. Testing on real datasets and 2,500 simulated ones showed that 2.1.0 often gave wrong answers with confidence: on the simulated data it was wrong 1,394 times without an instrument and 976 times with one. 2.2.0 was wrong 11 and 16 times.</p>
+<div class="section level3">
+<h3 id="breaking-changes-2-2-0">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-2-2-0"></a></h3>
+<ul><li>
+<code>missr()$mechanism</code> is now <code>NA</code> unless missr is confident. Without an instrument it is always <code>NA</code>, because telling MAR from MNAR, and confirming MCAR, needs one. The verdict says why it can’t tell.</li>
+<li>The default <code>alpha</code> is now 0.01 in <code><a href="../reference/missr.html">missr()</a></code>, <code><a href="../reference/mcar.html">mcar()</a></code>, <code><a href="../reference/mar.html">mar()</a></code> and <code><a href="../reference/mnar.html">mnar()</a></code>. A confident answer is wrong about 1 time in 100 by chance, rather than 1 in 20.</li>
+<li>A score-test rejection on its own is no longer reported as evidence of MNAR. On data from outside the package it was about as common under MAR as under MNAR. It is now “MNAR or MAR” (<code>overall$result == "mnar_or_mar"</code>) with a note, and an instrument is suggested to confirm it. Only an instrument test gives <code>"evidence_of_mnar"</code>.</li>
+<li>New verdict wording. Confident answers say “(confident)”: “MCAR (confident)”, “MAR (confident)”, “MNAR in <code>x</code> (confident)”. Otherwise: “Not MCAR, but can’t tell whether it is MAR or MNAR”, “The gaps look random (MCAR), but this isn’t certain”, or “Not enough data to tell”. <code><a href="../reference/mcar.html">mcar()</a></code> now says “Not MCAR” instead of “Evidence the data are not MCAR”.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="new-features-2-2-0">New features<a class="anchor" aria-label="anchor" href="#new-features-2-2-0"></a></h3>
+<ul><li>“What would help”: when missr can’t tell, it lists what would let it, per column: an instrument (with an explanation of what one is and a suggested candidate), more rows or a more closely linked instrument, or that the column can’t be tested and why. <code><a href="../reference/missr.html">missr()</a></code> returns these lines as <code>next_steps</code>.</li>
+<li>“Not enough data to tell”. <code><a href="../reference/mcar.html">mcar()</a></code> now reports <code>power</code>: the chance Little’s test had of finding a difference of half a standard deviation between rows with and without gaps. Below 80%, finding nothing is not treated as an answer.</li>
+<li>MNAR can now be ruled out. An instrument test that finds nothing rules MNAR out when its power to find MNAR (odds of a value going missing doubling per standard deviation of the value) is at least 80%. New result <code>"mnar_ruled_out"</code>, and a <code>power</code> column in <code>mar()$tests</code>. This is what lets <code><a href="../reference/missr.html">missr()</a></code> say “MCAR (confident)” or “MAR (confident)”.</li>
+<li>The instrument test now also catches values going missing at both extremes: the instrument enters as a straight line and a square.</li>
+<li>New check of whether the gaps follow any fully recorded column, in a straight line or a curve (<code>mar()$link</code>). <code><a href="../reference/missr.html">missr()</a></code> uses it as well as Little’s test to decide whether data are MCAR, so gaps at both extremes of a recorded column, which Little’s test misses, are no longer called MCAR. Its result is shown in <code><a href="../reference/missr.html">missr()</a></code>’s printout.</li>
+<li>When the score test finds MNAR but an instrument test with enough power rules it out, the result is “MNAR or MAR”: the tests disagree.</li>
+<li>New result <code>"MNAR or MAR"</code> when the score test rejects but missingness bends with the fully recorded columns, as in data missing by design below some age. The score test assumes a straight line on the logistic scale, so each score test is paired with a goodness-of-fit check.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-2-2-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-2-2-0"></a></h3>
+<ul><li>
+<code><a href="../reference/mcar.html">mcar()</a></code> (and so <code><a href="../reference/missr.html">missr()</a></code>) no longer crashes when a column has only one recorded value, e.g. a factor where only one level was ever recorded. Such columns are left out of Little’s test with a warning. A covariance matrix that still cannot be inverted now gives an <code>NA</code> p-value instead of an error.</li>
+<li>
+<code><a href="../reference/mcar.html">mcar()</a></code> no longer crashes on rows where every column is missing. That pattern adds nothing to the statistic, as in Little (1988).</li>
+<li>When the fully recorded columns almost perfectly separate missing from recorded rows (e.g. a column is never missing in one year), the score test now says so, instead of “the model could not be fitted (singular matrix)”.</li>
+<li>Warnings from <code><a href="https://rdrr.io/r/splines/ns.html" class="external-link">splines::ns()</a></code> about moving knots no longer reach the user.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="2.1.0" id="missr-210">missr 2.1.0<a class="anchor" aria-label="anchor" href="#missr-210"></a></h2><p class="text-muted">CRAN release: 2026-12-05</p>
 <div class="section level3">

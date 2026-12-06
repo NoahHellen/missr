@@ -5,30 +5,32 @@
 `missr()` is the one-call entry point to the package. It runs
 [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md) and
 [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) on the
-same data and combines them into a single verdict:
+same data and combines them into a single verdict. It only names a
+mechanism when it is confident; otherwise it says it can't tell, and
+what would help:
 
-- "Consistent with MCAR": no evidence against MCAR and no evidence of
-  MNAR.
+- "MCAR (confident)", "MAR (confident)" or "MNAR in `x` (confident)".
 
-- "Not MCAR, consistent with MAR": the data are not MCAR, but there is
-  no evidence of MNAR.
+- "Not MCAR, but can't tell whether it is MAR or MNAR": the gaps are not
+  random, but nothing rules MNAR in or out. An instrument would help.
 
-- "Evidence of MNAR in `x`": whether a value of `x` is missing appears
-  to depend on the missing value itself.
+- "The gaps look random (MCAR), but this isn't certain": no test found a
+  problem, but gaps that depend on the missing values themselves can
+  look random. An instrument would help.
 
-- "Could not test": with the reason.
+- "Not enough data to tell": too few rows for the tests to find a
+  difference. More rows would help; an instrument would not.
 
-None of these is proof. A test can only find evidence *against* a
-mechanism, so "consistent with" means the tests found no problem, not
-that the mechanism is confirmed.
+- "Can't tell": a test could not be run, with the reason.
 
-Set `verbose = TRUE` to also see the statistics, hypotheses and
-assumptions of both tests.
+Without an instrument, missr never gives a confident MAR or MNAR,
+because telling them apart needs one. Set `verbose = TRUE` to also see
+the statistics, hypotheses and assumptions of both tests.
 
 ## Usage
 
 ``` r
-missr(data, instrument = NULL, alpha = 0.05, verbose = FALSE)
+missr(data, instrument = NULL, alpha = 0.01, verbose = FALSE)
 ```
 
 ## Arguments
@@ -46,7 +48,8 @@ missr(data, instrument = NULL, alpha = 0.05, verbose = FALSE)
 
 - alpha:
 
-  Significance level, default `0.05`.
+  Significance level, default `0.01`. missr only gives a confident
+  answer when a test passes this level.
 
 - verbose:
 
@@ -64,8 +67,12 @@ An object of class `missr_result`, a list with:
 
 - mechanism:
 
-  `"MCAR"`, `"MAR"` or `"MNAR"`: the mechanism the data are most
-  consistent with. `NA` if the data could not be tested.
+  `"MCAR"`, `"MAR"` or `"MNAR"` when missr is confident, otherwise `NA`.
+
+- next_steps:
+
+  What would let missr give a confident answer, as lines of text (empty
+  when nothing would help or it is already confident).
 
 - mcar:
 
@@ -84,27 +91,30 @@ An object of class `missr_result`, a list with:
 
 ## Details
 
-The two results are combined as follows:
+**When missr is confident.**
 
-|  |  |  |
-|----|----|----|
-| [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md) | [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) | `missr()` |
-| no evidence against MCAR | no evidence of MNAR | MCAR |
-| evidence the data are not MCAR | no evidence of MNAR | MAR |
-| either | evidence of MNAR | MNAR |
+- **Not MCAR**: Little's test finds a difference between rows with and
+  without missing values, or the gaps follow a fully recorded column
+  (see `link` in
+  [`mar()`](https://noahhellen.github.io/missr/reference/mar.md)).
 
-Evidence of MNAR always wins, because Little's test can miss departures
-from MCAR that do not shift the averages of the recorded values.
+- **MNAR**: an instrument test finds MNAR
+  ([`mar()`](https://noahhellen.github.io/missr/reference/mar.md)).
 
-Each test is run at level `alpha`, as it would be on its own. When the
-data are MCAR, either test can raise a false alarm, so the chance that
-`missr()` reports something other than MCAR is somewhat above `alpha`
-(up to about twice it).
+- **MAR**: not MCAR, and instrument tests rule MNAR out for every column
+  with gaps.
 
-As with [`mar()`](https://noahhellen.github.io/missr/reference/mar.md),
-naming an `instrument` makes the MNAR check much more reliable. See
-[`mar()`](https://noahhellen.github.io/missr/reference/mar.md) for what
-an instrument is and how the tests work, and
+- **MCAR**: Little's test finds no difference and had at least 80% power
+  to find a difference of half a standard deviation, the gaps follow no
+  recorded column, and instrument tests rule MNAR out.
+
+Each test runs at level `alpha`, default 0.01. On 2,500 simulated
+datasets, missr gave a wrong confident answer on fewer than 1%; when it
+said "MNAR (confident)" with an instrument, it was right about 96% of
+the time.
+
+See [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) for
+what an instrument is and how the tests work, and
 [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md) for
 Little's test.
 
@@ -118,42 +128,42 @@ individual tests.
 
 ``` r
 missr(pollutionlevels)
-#> Consistent with MCAR: no evidence against MCAR and no evidence of MNAR
-#> (this does not prove MCAR).
+#> Not enough data to tell. Little's test found no difference between rows
+#> with and without missing values, but with this few rows it would likely
+#> miss one. More rows would help.
 #> 
-#>   MCAR (Little's test): no evidence against (p = 0.68)
-#>   MNAR (score test):    no evidence of MNAR (smallest adjusted p = 0.59)
-#> 
-#> Tip: this check is much more reliable with an instrument: a fully recorded
-#>   column linked to the column with gaps that doesn't affect whether it is
-#>   missing (e.g. the same measurement from last year).
-#>   No candidate for `noise`: consider adding one to your data.
+#>   MCAR (Little's test):          no difference found, too little data (p = 0.68, power 68%)
+#>   Gaps follow a recorded column: none found (smallest adjusted p = 1)
+#>   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.59)
 #> 
 #> For the statistics behind this, use verbose = TRUE.
 
 res <- missr(companydata, instrument = c(employees = "employees_last_year"))
 res
-#> Evidence of MNAR in `employees`: whether a value is missing appears to
-#> depend on the missing value itself.
+#> MNAR in `employees` (confident): whether a value is missing depends on the
+#> missing value itself.
 #> 
 #>   MCAR (Little's test):            not MCAR (p < 0.001)
+#>   Gaps follow a recorded column:   yes (smallest adjusted p < 0.001)
 #>   MNAR (score + instrument tests): evidence of MNAR (smallest adjusted p < 0.001)
 #> 
 #> For the statistics behind this, use verbose = TRUE.
 res$mechanism
 #> [1] "MNAR"
 print(res, verbose = TRUE)
-#> Evidence of MNAR in `employees`: whether a value is missing appears to
-#> depend on the missing value itself.
+#> MNAR in `employees` (confident): whether a value is missing depends on the
+#> missing value itself.
 #> 
 #>   MCAR (Little's test):            not MCAR (p < 0.001)
+#>   Gaps follow a recorded column:   yes (smallest adjusted p < 0.001)
 #>   MNAR (score + instrument tests): evidence of MNAR (smallest adjusted p < 0.001)
 #> 
 #> -- MCAR: Little's test ----------------------------------------------------
 #> Little's MCAR test. Null hypothesis: the data are MCAR.
 #>   statistic (d^2):    215.96
 #>   degrees of freedom: 14
-#>   p-value:            <0.001 (alpha = 0.05)
+#>   p-value:            <0.001 (alpha = 0.01)
+#>   power:              100% (chance of finding a half-SD difference; needs 80%)
 #>   missing patterns:   4
 #> 
 #> Assumptions:
@@ -163,16 +173,25 @@ print(res, verbose = TRUE)
 #> 
 #> -- MAR vs MNAR ------------------------------------------------------------
 #> Null hypothesis: the data are MAR. One test per column with gaps (plus instrument tests if given).
-#> P-values are Holm-adjusted across 3 tests; alpha = 0.05.
+#> P-values are Holm-adjusted across 3 tests; alpha = 0.01.
 #> 
 #>  variable       test                             statistic p_value p_adjusted
 #>  product_rating score                            -0.81     0.42    0.42      
 #>  employees      score (employees_last_year)      7.39      <0.001  <0.001    
-#>  employees      instrument (employees_last_year) 56.32     <0.001  <0.001    
-#>  conclusion         
-#>  No evidence of MNAR
-#>  Evidence of MNAR   
-#>  Evidence of MNAR   
+#>  employees      instrument (employees_last_year) 56.63     <0.001  <0.001    
+#>  power conclusion         
+#>  -     No evidence of MNAR
+#>  -     Evidence of MNAR   
+#>  24%   Evidence of MNAR   
+#> 
+#> Do the gaps follow a recorded column? (Holm-adjusted p)
+#>   product_rating: p = 1
+#>   employees: p < 0.001
+#> 
+#> Power: the instrument test's chance of finding MNAR where the odds of
+#> a value going missing double for each standard deviation of the value
+#> (rising with the value or at both extremes). MNAR is ruled out only when
+#> the test finds nothing and power is at least 80%.
 #> 
 #> Assumptions:
 #>   - Score test: the chance a value is missing follows a logistic model

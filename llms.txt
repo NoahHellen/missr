@@ -4,7 +4,7 @@ missr tests how your data went missing:
 
 - [`missr()`](https://noahhellen.github.io/missr/reference/missr.md):
   one call that runs the tests below and reports whether the data are
-  consistent with MCAR, MAR or MNAR.
+  MCAR, MAR or MNAR, when it is confident, or what would let it tell.
 - [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md): are
   the data missing completely at random (MCAR)?
 - [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) /
@@ -12,8 +12,9 @@ missr tests how your data went missing:
   the data missing at random (MAR), or is there evidence they are
   missing not at random (MNAR)? Both names run the same tests.
 
-Every function prints a one-sentence verdict. Add `verbose = TRUE` to
-see the statistics behind it.
+Every function prints a short verdict. When missr can’t tell, it says so
+and says what would help. Add `verbose = TRUE` to see the statistics
+behind it.
 
 ## Installation
 
@@ -39,17 +40,19 @@ remotes::install_github("NoahHellen/missr")
 library(missr)
 
 missr(healthcheck)
-#> Not MCAR, consistent with MAR: the recorded values differ between rows with
-#> and without missing values, but there is no evidence of MNAR (this does not
-#> prove MAR).
+#> Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found
+#> nothing, but it isn't strong enough here to rule MNAR out.
 #> 
-#>   MCAR (Little's test): not MCAR (p = 0.029)
-#>   MNAR (score test):    no evidence of MNAR (smallest adjusted p = 0.31)
+#>   MCAR (Little's test):          no difference found, too little data (p = 0.029, power 5%)
+#>   Gaps follow a recorded column: yes (smallest adjusted p = 0.0066)
+#>   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.31)
 #> 
-#> Tip: this check is much more reliable with an instrument: a fully recorded
-#>   column linked to the column with gaps that doesn't affect whether it is
-#>   missing (e.g. the same measurement from last year).
-#>   No candidate for `rbc`: consider adding one to your data.
+#> What would help:
+#> - An instrument for `rbc`. An instrument is a fully recorded column that is
+#>   linked to the column with gaps but doesn't itself affect whether values
+#>   go missing. For example, last year's staff count is an instrument for
+#>   this year's.
+#>   No candidate in your data for `rbc`: consider adding one.
 #> 
 #> For the statistics behind this, use verbose = TRUE.
 ```
@@ -62,41 +65,49 @@ You can also call them on their own:
 ``` r
 
 mcar(healthcheck)
-#> Evidence the data are not MCAR: the recorded values differ between rows with and without missing values.
+#> Not enough data to tell. Little's test found no difference between rows
+#> with and without missing values, but with this few rows it would likely
+#> miss one. More rows would help.
 #> 
 #> For the statistics behind this, use verbose = TRUE.
 
 mar(healthcheck)
-#> No evidence of MNAR: the data are consistent with MAR (this does not prove MAR).
+#> Can't tell whether the data are MAR or MNAR. The MNAR check found nothing,
+#> but it isn't strong enough here to rule MNAR out.
 #> 
-#> Tip: this check is much more reliable with an instrument: a fully recorded
-#>   column linked to the column with gaps that doesn't affect whether it is
-#>   missing (e.g. the same measurement from last year).
-#>   No candidate for `rbc`: consider adding one to your data.
+#> What would help:
+#> - An instrument for `rbc`. An instrument is a fully recorded column that is
+#>   linked to the column with gaps but doesn't itself affect whether values
+#>   go missing. For example, last year's staff count is an instrument for
+#>   this year's.
+#>   No candidate in your data for `rbc`: consider adding one.
 #> 
 #> For the statistics behind this, use verbose = TRUE.
 ```
 
 `companydata` is MNAR: firms with fewer employees tend to leave
-`employees` blank. On its own,
-[`mar()`](https://noahhellen.github.io/missr/reference/mar.md) can miss
-this, so it suggests an *instrument*:
+`employees` blank. Without more information missr can’t tell this from
+MAR, so it suggests an *instrument*:
 
 ``` r
 
 missr(companydata)
-#> Not MCAR, consistent with MAR: the recorded values differ between rows with
-#> and without missing values, but there is no evidence of MNAR (this does not
-#> prove MAR).
+#> Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found
+#> nothing, but it isn't strong enough here to rule MNAR out.
 #> 
-#>   MCAR (Little's test): not MCAR (p < 0.001)
-#>   MNAR (score test):    no evidence of MNAR (smallest adjusted p = 0.84)
+#>   MCAR (Little's test):          not MCAR (p < 0.001)
+#>   Gaps follow a recorded column: yes (smallest adjusted p < 0.001)
+#>   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.84)
 #> 
-#> Tip: this check is much more reliable with an instrument: a fully recorded
-#>   column linked to the column with gaps that doesn't affect whether it is
-#>   missing (e.g. the same measurement from last year).
+#> What would help:
+#> - An instrument for `product_rating` and `employees`. An instrument is a
+#>   fully recorded column that is linked to the column with gaps but doesn't
+#>   itself affect whether values go missing. For example, last year's staff
+#>   count is an instrument for this year's.
 #>   Try: missr(data, instrument = c(employees = "employees_last_year"))
-#>   No candidate for `product_rating`: consider adding one to your data.
+#>   Only if `employees_last_year` doesn't itself affect whether `employees`
+#>   is missing.
+#>   No candidate in your data for `product_rating`: consider adding one.
 #> 
 #> For the statistics behind this, use verbose = TRUE.
 ```
@@ -109,10 +120,11 @@ makes a firm skip the question. Naming it lets missr find the MNAR:
 ``` r
 
 missr(companydata, instrument = c(employees = "employees_last_year"))
-#> Evidence of MNAR in `employees`: whether a value is missing appears to
-#> depend on the missing value itself.
+#> MNAR in `employees` (confident): whether a value is missing depends on the
+#> missing value itself.
 #> 
 #>   MCAR (Little's test):            not MCAR (p < 0.001)
+#>   Gaps follow a recorded column:   yes (smallest adjusted p < 0.001)
 #>   MNAR (score + instrument tests): evidence of MNAR (smallest adjusted p < 0.001)
 #> 
 #> For the statistics behind this, use verbose = TRUE.
@@ -123,14 +135,21 @@ measurement from an earlier time or another source.
 
 ## What the verdicts mean
 
-A test can find evidence *against* an assumption, but it can never prove
-one. So missr never says “the data are MAR”. At best it says “No
-evidence of MNAR: the data are consistent with MAR”.
+missr only names a mechanism when it is confident: “MCAR (confident)”,
+“MAR (confident)” or “MNAR in `x` (confident)”. Otherwise it says it
+can’t tell, and what would help:
+
+- “Not MCAR, but can’t tell whether it is MAR or MNAR”: an instrument
+  would tell them apart.
+- “The gaps look random (MCAR), but this isn’t certain”: gaps that
+  depend on the missing values themselves can look random. An instrument
+  would check.
+- “Not enough data to tell”: more rows would help.
 
 Telling MAR from MNAR is impossible from the data alone, because the
-evidence is in the values that are missing.
-[`mar()`](https://noahhellen.github.io/missr/reference/mar.md) therefore
-makes a stated assumption, explained in
+evidence is in the values that are missing. So without an instrument,
+missr never gives a confident MAR or MNAR. The tests and their
+assumptions are explained in
 [`?mar`](https://noahhellen.github.io/missr/reference/mar.md) and
 [`vignette("background")`](https://noahhellen.github.io/missr/articles/background.md).
 
@@ -140,14 +159,14 @@ makes a stated assumption, explained in
 with R, with values removed by known rules: 20 MCAR, 20 MAR and 20 MNAR.
 Before each release, missr’s own tests require that:
 
-- [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md)
-  classifies them correctly (allowing the usual 1 in 20 false alarm on
-  MCAR data);
-- [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) wrongly
-  reports MNAR on at most 2 of the 40 MCAR and MAR datasets;
-- [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) catches
-  every MNAR dataset when given an instrument. Without one it catches
-  about half.
+- [`missr()`](https://noahhellen.github.io/missr/reference/missr.md)
+  gives at most one wrong confident answer on the 60 datasets;
+- with instruments, it gives a confident, correct answer on most of them
+  (at least 16 of 20 MNAR, 9 of 20 MAR and 9 of 20 MCAR);
+- without instruments, it never names a mechanism.
+
+On 2,500 further simulated datasets, missr gave a wrong confident answer
+on fewer than 1%.
 
 ## License
 

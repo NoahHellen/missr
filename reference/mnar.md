@@ -16,7 +16,7 @@ removed.
 ## Usage
 
 ``` r
-mnar(data, instrument = NULL, alpha = 0.05, verbose = FALSE)
+mnar(data, instrument = NULL, alpha = 0.01, verbose = FALSE)
 ```
 
 ## Arguments
@@ -34,7 +34,8 @@ mnar(data, instrument = NULL, alpha = 0.05, verbose = FALSE)
 
 - alpha:
 
-  Significance level, default `0.05`.
+  Significance level, default `0.01`. missr only gives a confident
+  answer when a test passes this level.
 
 - verbose:
 
@@ -54,8 +55,13 @@ An object of class `missr_mar`, a list with:
 
   A one-row
   [`tibble::tibble()`](https://tibble.tidyverse.org/reference/tibble.html)
-  with `result` (`"evidence_of_mnar"`, `"no_evidence_of_mnar"` or
-  `"not_testable"`) and `driven_by` (the columns with evidence of MNAR).
+  with `result` and `driven_by`. `result` is `"evidence_of_mnar"` (an
+  instrument test found MNAR), `"mnar_ruled_out"` (instrument tests
+  ruled MNAR out for every column with gaps), `"mnar_or_mar"` (a score
+  test found signs of MNAR that are not confirmed),
+  `"no_evidence_of_mnar"` (nothing found, but MNAR not ruled out) or
+  `"not_testable"`. `driven_by` lists the columns with evidence of MNAR,
+  or for `"mnar_or_mar"` the columns where it is unclear.
 
 - tests:
 
@@ -64,7 +70,17 @@ An object of class `missr_mar`, a list with:
   with one row per test: `variable`, `test` (`"score"` or
   `"instrument"`), `instrument`, `statistic` (z for the score test,
   likelihood ratio for the instrument test), `p_value`, `p_adjusted`
-  (Holm), `conclusion` and `note`.
+  (Holm), `power` (instrument test only), `conclusion` and `note`.
+
+- link:
+
+  A
+  [`tibble::tibble()`](https://tibble.tidyverse.org/reference/tibble.html)
+  with one row per column with gaps: `variable`, `p_value` and
+  `p_adjusted` (Holm) of a check of whether its gaps follow any fully
+  recorded column, in a straight line or a curve.
+  [`missr()`](https://noahhellen.github.io/missr/reference/missr.md)
+  uses it to tell MCAR from MAR.
 
 - candidates:
 
@@ -80,7 +96,8 @@ An object of class `missr_mar`, a list with:
 
 ``` r
 mnar(companydata, instrument = c(employees = "employees_last_year"))
-#> Evidence of MNAR in `employees`: whether a value is missing appears to depend on the missing value itself.
+#> MNAR in `employees` (confident): whether a value is missing depends on the
+#> missing value itself.
 #> 
 #> For the statistics behind this, use verbose = TRUE.
 ```

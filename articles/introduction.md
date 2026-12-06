@@ -29,15 +29,16 @@ missingness in a dataset:
 
 - [`missr()`](https://noahhellen.github.io/missr/reference/missr.md)
   runs the tests below in one call and reports whether the data are
-  consistent with MCAR, MAR or MNAR.
+  MCAR, MAR or MNAR when it is confident, or what would let it tell.
 - [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md) tests
   whether the data are MCAR (Little’s test).
 - [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) and
   [`mnar()`](https://noahhellen.github.io/missr/reference/mnar.md) run
   the same tests of MAR against MNAR and give the same answer.
 
-Each prints a one-sentence verdict, such as “No evidence of MNAR: the
-data are consistent with MAR”. Add `verbose = TRUE` to see the
+Each prints a short verdict, such as “MNAR in `employees` (confident)”
+or “Not MCAR, but can’t tell whether it is MAR or MNAR”. When missr
+can’t tell, it says what would help. Add `verbose = TRUE` to see the
 statistics behind it.
 
 ``` r
@@ -46,17 +47,19 @@ library(missr)
 missr(healthcheck)
 ```
 
-    ## Not MCAR, consistent with MAR: the recorded values differ between rows with
-    ## and without missing values, but there is no evidence of MNAR (this does not
-    ## prove MAR).
+    ## Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found
+    ## nothing, but it isn't strong enough here to rule MNAR out.
     ## 
-    ##   MCAR (Little's test): not MCAR (p = 0.029)
-    ##   MNAR (score test):    no evidence of MNAR (smallest adjusted p = 0.31)
+    ##   MCAR (Little's test):          no difference found, too little data (p = 0.029, power 5%)
+    ##   Gaps follow a recorded column: yes (smallest adjusted p = 0.0066)
+    ##   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.31)
     ## 
-    ## Tip: this check is much more reliable with an instrument: a fully recorded
-    ##   column linked to the column with gaps that doesn't affect whether it is
-    ##   missing (e.g. the same measurement from last year).
-    ##   No candidate for `rbc`: consider adding one to your data.
+    ## What would help:
+    ## - An instrument for `rbc`. An instrument is a fully recorded column that is
+    ##   linked to the column with gaps but doesn't itself affect whether values
+    ##   go missing. For example, last year's staff count is an instrument for
+    ##   this year's.
+    ##   No candidate in your data for `rbc`: consider adding one.
     ## 
     ## For the statistics behind this, use verbose = TRUE.
 
@@ -65,10 +68,11 @@ missr(healthcheck)
 missr(companydata, instrument = c(employees = "employees_last_year"))
 ```
 
-    ## Evidence of MNAR in `employees`: whether a value is missing appears to
-    ## depend on the missing value itself.
+    ## MNAR in `employees` (confident): whether a value is missing depends on the
+    ## missing value itself.
     ## 
     ##   MCAR (Little's test):            not MCAR (p < 0.001)
+    ##   Gaps follow a recorded column:   yes (smallest adjusted p < 0.001)
     ##   MNAR (score + instrument tests): evidence of MNAR (smallest adjusted p < 0.001)
     ## 
     ## For the statistics behind this, use verbose = TRUE.
@@ -80,7 +84,9 @@ Or run the tests one at a time:
 mcar(healthcheck)
 ```
 
-    ## Evidence the data are not MCAR: the recorded values differ between rows with and without missing values.
+    ## Not enough data to tell. Little's test found no difference between rows
+    ## with and without missing values, but with this few rows it would likely
+    ## miss one. More rows would help.
     ## 
     ## For the statistics behind this, use verbose = TRUE.
 
@@ -89,12 +95,15 @@ mcar(healthcheck)
 mar(healthcheck)
 ```
 
-    ## No evidence of MNAR: the data are consistent with MAR (this does not prove MAR).
+    ## Can't tell whether the data are MAR or MNAR. The MNAR check found nothing,
+    ## but it isn't strong enough here to rule MNAR out.
     ## 
-    ## Tip: this check is much more reliable with an instrument: a fully recorded
-    ##   column linked to the column with gaps that doesn't affect whether it is
-    ##   missing (e.g. the same measurement from last year).
-    ##   No candidate for `rbc`: consider adding one to your data.
+    ## What would help:
+    ## - An instrument for `rbc`. An instrument is a fully recorded column that is
+    ##   linked to the column with gaps but doesn't itself affect whether values
+    ##   go missing. For example, last year's staff count is an instrument for
+    ##   this year's.
+    ##   No candidate in your data for `rbc`: consider adding one.
     ## 
     ## For the statistics behind this, use verbose = TRUE.
 
@@ -103,13 +112,18 @@ mar(healthcheck)
 mar(companydata)
 ```
 
-    ## No evidence of MNAR: the data are consistent with MAR (this does not prove MAR).
+    ## Can't tell whether the data are MAR or MNAR. The MNAR check found nothing,
+    ## but it isn't strong enough here to rule MNAR out.
     ## 
-    ## Tip: this check is much more reliable with an instrument: a fully recorded
-    ##   column linked to the column with gaps that doesn't affect whether it is
-    ##   missing (e.g. the same measurement from last year).
+    ## What would help:
+    ## - An instrument for `product_rating` and `employees`. An instrument is a
+    ##   fully recorded column that is linked to the column with gaps but doesn't
+    ##   itself affect whether values go missing. For example, last year's staff
+    ##   count is an instrument for this year's.
     ##   Try: mar(data, instrument = c(employees = "employees_last_year"))
-    ##   No candidate for `product_rating`: consider adding one to your data.
+    ##   Only if `employees_last_year` doesn't itself affect whether `employees`
+    ##   is missing.
+    ##   No candidate in your data for `product_rating`: consider adding one.
     ## 
     ## For the statistics behind this, use verbose = TRUE.
 
@@ -118,17 +132,15 @@ mar(companydata)
 mar(companydata, instrument = c(employees = "employees_last_year"))
 ```
 
-    ## Evidence of MNAR in `employees`: whether a value is missing appears to depend on the missing value itself.
+    ## MNAR in `employees` (confident): whether a value is missing depends on the
+    ## missing value itself.
     ## 
     ## For the statistics behind this, use verbose = TRUE.
 
-[`mar()`](https://noahhellen.github.io/missr/reference/mar.md) works
-best with an *instrument*: a fully recorded column linked to the column
-with gaps that doesn’t affect whether values go missing. Without one it
-can miss MNAR, as above.
-
-A test can only find evidence *against* an assumption, so missr never
-claims the data “are” MAR. See
+[`mar()`](https://noahhellen.github.io/missr/reference/mar.md) needs an
+*instrument* to give a confident answer: a fully recorded column linked
+to the column with gaps that doesn’t affect whether values go missing.
+Without one it can’t tell MAR from MNAR, as above. See
 [`vignette("background")`](https://noahhellen.github.io/missr/articles/background.md)
 for why, and for what each test assumes.
 
@@ -146,8 +158,9 @@ This package also provides several toy datasets:
 
 It also provides `missr_benchmarks`: 60 datasets built from real data
 that ships with R, with values removed by known rules (20 MCAR, 20 MAR
-and 20 MNAR), each with a valid instrument. missr’s own tests require
-the functions to classify them correctly.
+and 20 MNAR), each with a valid instrument. missr’s own tests require it
+to give at most one wrong confident answer on them, and with instruments
+a confident, correct answer on most of them.
 
 ## Why was missr created?
 

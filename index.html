@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="index.html">missr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -63,13 +63,13 @@
 <p>missr tests how your data went missing:</p>
 <ul>
 <li>
-<code><a href="reference/missr.html">missr()</a></code>: one call that runs the tests below and reports whether the data are consistent with MCAR, MAR or MNAR.</li>
+<code><a href="reference/missr.html">missr()</a></code>: one call that runs the tests below and reports whether the data are MCAR, MAR or MNAR, when it is confident, or what would let it tell.</li>
 <li>
 <code><a href="reference/mcar.html">mcar()</a></code>: are the data missing completely at random (MCAR)?</li>
 <li>
 <code><a href="reference/mar.html">mar()</a></code> / <code><a href="reference/mnar.html">mnar()</a></code>: are the data missing at random (MAR), or is there evidence they are missing not at random (MNAR)? Both names run the same tests.</li>
 </ul>
-<p>Every function prints a one-sentence verdict. Add <code>verbose = TRUE</code> to see the statistics behind it.</p>
+<p>Every function prints a short verdict. When missr can’t tell, it says so and says what would help. Add <code>verbose = TRUE</code> to see the statistics behind it.</p>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
@@ -88,59 +88,71 @@
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/NoahHellen/missr" class="external-link">missr</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="reference/missr.html">missr</a></span><span class="op">(</span><span class="va">healthcheck</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Not MCAR, consistent with MAR: the recorded values differ between rows with</span></span>
-<span><span class="co">#&gt; and without missing values, but there is no evidence of MNAR (this does not</span></span>
-<span><span class="co">#&gt; prove MAR).</span></span>
+<span><span class="co">#&gt; Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found</span></span>
+<span><span class="co">#&gt; nothing, but it isn't strong enough here to rule MNAR out.</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;   MCAR (Little's test): not MCAR (p = 0.029)</span></span>
-<span><span class="co">#&gt;   MNAR (score test):    no evidence of MNAR (smallest adjusted p = 0.31)</span></span>
+<span><span class="co">#&gt;   MCAR (Little's test):          no difference found, too little data (p = 0.029, power 5%)</span></span>
+<span><span class="co">#&gt;   Gaps follow a recorded column: yes (smallest adjusted p = 0.0066)</span></span>
+<span><span class="co">#&gt;   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.31)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Tip: this check is much more reliable with an instrument: a fully recorded</span></span>
-<span><span class="co">#&gt;   column linked to the column with gaps that doesn't affect whether it is</span></span>
-<span><span class="co">#&gt;   missing (e.g. the same measurement from last year).</span></span>
-<span><span class="co">#&gt;   No candidate for `rbc`: consider adding one to your data.</span></span>
+<span><span class="co">#&gt; What would help:</span></span>
+<span><span class="co">#&gt; - An instrument for `rbc`. An instrument is a fully recorded column that is</span></span>
+<span><span class="co">#&gt;   linked to the column with gaps but doesn't itself affect whether values</span></span>
+<span><span class="co">#&gt;   go missing. For example, last year's staff count is an instrument for</span></span>
+<span><span class="co">#&gt;   this year's.</span></span>
+<span><span class="co">#&gt;   No candidate in your data for `rbc`: consider adding one.</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; For the statistics behind this, use verbose = TRUE.</span></span></code></pre></div>
 <p><code><a href="reference/missr.html">missr()</a></code> runs <code><a href="reference/mcar.html">mcar()</a></code> and <code><a href="reference/mar.html">mar()</a></code> for you. You can also call them on their own:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/mcar.html">mcar</a></span><span class="op">(</span><span class="va">healthcheck</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Evidence the data are not MCAR: the recorded values differ between rows with and without missing values.</span></span>
+<span><span class="co">#&gt; Not enough data to tell. Little's test found no difference between rows</span></span>
+<span><span class="co">#&gt; with and without missing values, but with this few rows it would likely</span></span>
+<span><span class="co">#&gt; miss one. More rows would help.</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; For the statistics behind this, use verbose = TRUE.</span></span>
 <span></span>
 <span><span class="fu"><a href="reference/mar.html">mar</a></span><span class="op">(</span><span class="va">healthcheck</span><span class="op">)</span></span>
-<span><span class="co">#&gt; No evidence of MNAR: the data are consistent with MAR (this does not prove MAR).</span></span>
+<span><span class="co">#&gt; Can't tell whether the data are MAR or MNAR. The MNAR check found nothing,</span></span>
+<span><span class="co">#&gt; but it isn't strong enough here to rule MNAR out.</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Tip: this check is much more reliable with an instrument: a fully recorded</span></span>
-<span><span class="co">#&gt;   column linked to the column with gaps that doesn't affect whether it is</span></span>
-<span><span class="co">#&gt;   missing (e.g. the same measurement from last year).</span></span>
-<span><span class="co">#&gt;   No candidate for `rbc`: consider adding one to your data.</span></span>
+<span><span class="co">#&gt; What would help:</span></span>
+<span><span class="co">#&gt; - An instrument for `rbc`. An instrument is a fully recorded column that is</span></span>
+<span><span class="co">#&gt;   linked to the column with gaps but doesn't itself affect whether values</span></span>
+<span><span class="co">#&gt;   go missing. For example, last year's staff count is an instrument for</span></span>
+<span><span class="co">#&gt;   this year's.</span></span>
+<span><span class="co">#&gt;   No candidate in your data for `rbc`: consider adding one.</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; For the statistics behind this, use verbose = TRUE.</span></span></code></pre></div>
-<p><code>companydata</code> is MNAR: firms with fewer employees tend to leave <code>employees</code> blank. On its own, <code><a href="reference/mar.html">mar()</a></code> can miss this, so it suggests an <em>instrument</em>:</p>
+<p><code>companydata</code> is MNAR: firms with fewer employees tend to leave <code>employees</code> blank. Without more information missr can’t tell this from MAR, so it suggests an <em>instrument</em>:</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/missr.html">missr</a></span><span class="op">(</span><span class="va">companydata</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Not MCAR, consistent with MAR: the recorded values differ between rows with</span></span>
-<span><span class="co">#&gt; and without missing values, but there is no evidence of MNAR (this does not</span></span>
-<span><span class="co">#&gt; prove MAR).</span></span>
+<span><span class="co">#&gt; Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found</span></span>
+<span><span class="co">#&gt; nothing, but it isn't strong enough here to rule MNAR out.</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;   MCAR (Little's test): not MCAR (p &lt; 0.001)</span></span>
-<span><span class="co">#&gt;   MNAR (score test):    no evidence of MNAR (smallest adjusted p = 0.84)</span></span>
+<span><span class="co">#&gt;   MCAR (Little's test):          not MCAR (p &lt; 0.001)</span></span>
+<span><span class="co">#&gt;   Gaps follow a recorded column: yes (smallest adjusted p &lt; 0.001)</span></span>
+<span><span class="co">#&gt;   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.84)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Tip: this check is much more reliable with an instrument: a fully recorded</span></span>
-<span><span class="co">#&gt;   column linked to the column with gaps that doesn't affect whether it is</span></span>
-<span><span class="co">#&gt;   missing (e.g. the same measurement from last year).</span></span>
+<span><span class="co">#&gt; What would help:</span></span>
+<span><span class="co">#&gt; - An instrument for `product_rating` and `employees`. An instrument is a</span></span>
+<span><span class="co">#&gt;   fully recorded column that is linked to the column with gaps but doesn't</span></span>
+<span><span class="co">#&gt;   itself affect whether values go missing. For example, last year's staff</span></span>
+<span><span class="co">#&gt;   count is an instrument for this year's.</span></span>
 <span><span class="co">#&gt;   Try: missr(data, instrument = c(employees = "employees_last_year"))</span></span>
-<span><span class="co">#&gt;   No candidate for `product_rating`: consider adding one to your data.</span></span>
+<span><span class="co">#&gt;   Only if `employees_last_year` doesn't itself affect whether `employees`</span></span>
+<span><span class="co">#&gt;   is missing.</span></span>
+<span><span class="co">#&gt;   No candidate in your data for `product_rating`: consider adding one.</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; For the statistics behind this, use verbose = TRUE.</span></span></code></pre></div>
 <p>An instrument is a fully recorded column that is linked to the column with gaps but doesn’t affect whether values go missing. Here, last year’s headcount predicts this year’s, but it’s this year’s size that makes a firm skip the question. Naming it lets missr find the MNAR:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/missr.html">missr</a></span><span class="op">(</span><span class="va">companydata</span>, instrument <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>employees <span class="op">=</span> <span class="st">"employees_last_year"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Evidence of MNAR in `employees`: whether a value is missing appears to</span></span>
-<span><span class="co">#&gt; depend on the missing value itself.</span></span>
+<span><span class="co">#&gt; MNAR in `employees` (confident): whether a value is missing depends on the</span></span>
+<span><span class="co">#&gt; missing value itself.</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   MCAR (Little's test):            not MCAR (p &lt; 0.001)</span></span>
+<span><span class="co">#&gt;   Gaps follow a recorded column:   yes (smallest adjusted p &lt; 0.001)</span></span>
 <span><span class="co">#&gt;   MNAR (score + instrument tests): evidence of MNAR (smallest adjusted p &lt; 0.001)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; For the statistics behind this, use verbose = TRUE.</span></span></code></pre></div>
@@ -149,8 +161,13 @@
 <div class="section level2">
 <h2 id="what-the-verdicts-mean">What the verdicts mean<a class="anchor" aria-label="anchor" href="#what-the-verdicts-mean"></a>
 </h2>
-<p>A test can find evidence <em>against</em> an assumption, but it can never prove one. So missr never says “the data are MAR”. At best it says “No evidence of MNAR: the data are consistent with MAR”.</p>
-<p>Telling MAR from MNAR is impossible from the data alone, because the evidence is in the values that are missing. <code><a href="reference/mar.html">mar()</a></code> therefore makes a stated assumption, explained in <code><a href="reference/mar.html">?mar</a></code> and <code><a href="articles/background.html">vignette("background")</a></code>.</p>
+<p>missr only names a mechanism when it is confident: “MCAR (confident)”, “MAR (confident)” or “MNAR in <code>x</code> (confident)”. Otherwise it says it can’t tell, and what would help:</p>
+<ul>
+<li>“Not MCAR, but can’t tell whether it is MAR or MNAR”: an instrument would tell them apart.</li>
+<li>“The gaps look random (MCAR), but this isn’t certain”: gaps that depend on the missing values themselves can look random. An instrument would check.</li>
+<li>“Not enough data to tell”: more rows would help.</li>
+</ul>
+<p>Telling MAR from MNAR is impossible from the data alone, because the evidence is in the values that are missing. So without an instrument, missr never gives a confident MAR or MNAR. The tests and their assumptions are explained in <code><a href="reference/mar.html">?mar</a></code> and <code><a href="articles/background.html">vignette("background")</a></code>.</p>
 </div>
 <div class="section level2">
 <h2 id="checked-against-known-answers">Checked against known answers<a class="anchor" aria-label="anchor" href="#checked-against-known-answers"></a>
@@ -158,12 +175,11 @@
 <p><code>missr_benchmarks</code> holds 60 datasets, built from real data that ships with R, with values removed by known rules: 20 MCAR, 20 MAR and 20 MNAR. Before each release, missr’s own tests require that:</p>
 <ul>
 <li>
-<code><a href="reference/mcar.html">mcar()</a></code> classifies them correctly (allowing the usual 1 in 20 false alarm on MCAR data);</li>
-<li>
-<code><a href="reference/mar.html">mar()</a></code> wrongly reports MNAR on at most 2 of the 40 MCAR and MAR datasets;</li>
-<li>
-<code><a href="reference/mar.html">mar()</a></code> catches every MNAR dataset when given an instrument. Without one it catches about half.</li>
+<code><a href="reference/missr.html">missr()</a></code> gives at most one wrong confident answer on the 60 datasets;</li>
+<li>with instruments, it gives a confident, correct answer on most of them (at least 16 of 20 MNAR, 9 of 20 MAR and 9 of 20 MCAR);</li>
+<li>without instruments, it never names a mechanism.</li>
 </ul>
+<p>On 2,500 further simulated datasets, missr gave a wrong confident answer on fewer than 1%.</p>
 </div>
 <div class="section level2">
 <h2 id="license">License<a class="anchor" aria-label="anchor" href="#license"></a>
