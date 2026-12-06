@@ -20,7 +20,8 @@ test_that("mar() handles character columns as categories, without warning", {
   expect_s3_class(res, "missr_mar")
   # A single categorical column carries no information for the score test.
   expect_equal(res$overall$result, "not_testable")
-  expect_match(res$verdict, "numeric columns")
+  expect_match(res$verdict, "no column could be tested")
+  expect_output(print(res), "Can't be tested for MNAR")
 
   set.seed(5)
   n <- 500
@@ -40,15 +41,16 @@ test_that("mar() returns the documented structure", {
   expect_named(
     res,
     c(
-      "verdict", "overall", "tests", "candidates", "alpha", "instrument",
-      "verbose"
+      "verdict", "overall", "tests", "link", "candidates", "alpha",
+      "instrument", "verbose"
     )
   )
   expect_named(res$overall, c("result", "driven_by"))
   expect_named(res$tests, c(
     "variable", "test", "instrument", "statistic", "p_value",
-    "p_adjusted", "conclusion", "note"
+    "p_adjusted", "power", "conclusion", "note"
   ))
+  expect_named(res$link, c("variable", "p_value", "p_adjusted"))
   expect_type(res$verdict, "character")
   expect_length(res$verdict, 1)
 })
@@ -95,8 +97,8 @@ test_that("no fully recorded columns gives 'Not testable'", {
   expect_true(all(is.na(res$tests$p_value)))
   expect_true(all(res$tests$conclusion == "Not testable"))
   expect_equal(res$overall$result, "not_testable")
-  expect_match(res$verdict, "^Could not test")
-  expect_match(res$verdict, "no fully recorded columns")
+  expect_match(res$verdict, "^Can't tell")
+  expect_output(print(res), "no fully recorded columns")
 })
 
 test_that("a factor column with more than two levels is not score-tested", {
@@ -136,12 +138,13 @@ test_that("candidate instruments are suggested but never used", {
   expect_false(any(res$tests$test == "instrument"))
   expect_true(all(is.na(res$tests$instrument)))
   expect_true("employees_last_year" %in% res$candidates$candidate)
-  expect_output(print(res), "much more reliable with an instrument")
+  expect_output(print(res), "What would help")
+  expect_output(print(res), "fully recorded column that is linked")
   expect_output(
     print(res),
     'Try: mar\\(data, instrument = c\\(employees = "employees_last_year"\\)\\)'
   )
-  expect_output(print(res), "No candidate for `product_rating`")
+  expect_output(print(res), "No candidate in your data for `product_rating`")
 })
 
 test_that("an instrument is left out of the score test's missingness model", {
@@ -166,10 +169,10 @@ test_that("verbose only changes printing", {
   expect_output(print(quiet, verbose = TRUE), "Null hypothesis")
 })
 
-test_that("verdicts use plain English, never 'evidence of MAR'", {
+test_that("without an instrument, mar() says it can't tell", {
   res <- mar(pollutionlevels)
-  expect_match(res$verdict, "^No evidence of MNAR")
-  expect_match(res$verdict, "does not prove MAR")
+  expect_equal(res$overall$result, "no_evidence_of_mnar")
+  expect_match(res$verdict, "^Can't tell whether the data are MAR or MNAR")
   expect_no_match(res$verdict, "evidence of MAR", ignore.case = FALSE)
 })
 
@@ -178,10 +181,11 @@ test_that("companydata is flagged as MNAR, driven by employees", {
   res <- mnar(companydata, instrument = c(employees = "employees_last_year"))
   expect_equal(res$overall$result, "evidence_of_mnar")
   expect_equal(res$overall$driven_by, "employees")
-  expect_match(res$verdict, "^Evidence of MNAR in `employees`")
+  expect_match(res$verdict, "^MNAR in `employees` \\(confident\\)")
   # With the instrument, both tests catch it on their own.
   emp <- res$tests[res$tests$variable == "employees", ]
-  expect_true(all(emp$p_adjusted < 0.05))
+  expect_true(all(emp$p_adjusted < 0.01))
+  expect_equal(emp$conclusion, c("Evidence of MNAR", "Evidence of MNAR"))
 })
 
 test_that("healthcheck (MAR) is not flagged as MNAR", {
@@ -203,7 +207,8 @@ test_that("a score-test rejection is 'MNAR or MAR' when missingness bends", {
   expect_equal(res$overall$driven_by, "y")
   expect_equal(res$tests$conclusion, "MNAR or MAR")
   expect_match(res$tests$note, "bends")
-  expect_match(res$verdict, "^MNAR or MAR in `y`")
+  expect_match(res$verdict, "^Can't tell whether the data are MAR or MNAR")
+  expect_match(res$verdict, "`y` follow the recorded columns in a curved way")
   expect_output(print(res), "c\\(y = \"x\"\\)")
 })
 
@@ -219,16 +224,90 @@ test_that("quasi-separation is reported as separation", {
   expect_match(res$tests$note, "separate missing from recorded rows")
 })
 
-test_that("the confirm tip names a column with evidence of MNAR", {
+test_that("the instrument tip names a column the verdict is about first", {
   x <- list(
-    overall = tibble::tibble(result = "evidence_of_mnar", driven_by = "b"),
+    overall = tibble::tibble(result = "mnar_or_mar", driven_by = "b"),
     tests = tibble::tibble(
       variable = c("a", "b"), test = "score", instrument = NA_character_,
-      p_value = c(0.5, 0.001)
+      p_value = c(0.5, 0.001), conclusion = c("No evidence of MNAR", "MNAR or MAR"),
+      note = c(NA, note_unconfirmed)
     ),
     candidates = tibble::tibble(
       variable = c("a", "b"), candidate = c("ca", "cb"), correlation = 0.5
     )
   )
-  expect_match(instrument_advice(x)[3], "c\\(b = \"cb\"\\)")
+  steps <- next_steps(x)
+  expect_match(steps[3], "An instrument for `b` and `a`")
+  expect_true(any(grepl("c\\(b = \"cb\"\\)", steps)))
+})
+
+test_that("a score-test rejection alone is not confident evidence of MNAR", {
+  # MNAR with a weak instrument: the score test rejects, the instrument
+  # test neither confirms it nor has the power to rule it out.
+  set.seed(14)
+  n <- 500
+  x <- rnorm(n)
+  w <- rnorm(n)
+  y <- x + 0.5 * w + rnorm(n)
+  y[runif(n) < stats::plogis(-1 + scale(y)[, 1])] <- NA
+  res <- mar(data.frame(x, w, y), instrument = c(y = "w"))
+  expect_equal(res$overall$result, "mnar_or_mar")
+  score <- res$tests[res$tests$test == "score", ]
+  expect_equal(score$conclusion, "MNAR or MAR")
+  expect_match(score$note, "false alarms")
+  expect_match(res$verdict, "signs of MNAR in `y`")
+  expect_true(any(grepl("More rows", next_steps(res))))
+})
+
+test_that("the instrument test catches values missing at both extremes", {
+  set.seed(7)
+  n <- 3000
+  x <- rnorm(n)
+  w <- rnorm(n)
+  y <- x + w + rnorm(n)
+  ys <- (y - mean(y)) / sd(y)
+  y[runif(n) < stats::plogis(-2 + 1.2 * ys^2)] <- NA
+  res <- mar(data.frame(x, w, y), instrument = c(y = "w"))
+  expect_equal(res$overall$result, "evidence_of_mnar")
+})
+
+test_that("a strong instrument with plenty of data rules MNAR out", {
+  set.seed(8)
+  n <- 3000
+  x <- rnorm(n)
+  w <- rnorm(n)
+  y <- x + 2 * w + rnorm(n, sd = 0.5)
+  y[runif(n) < stats::plogis(-1 + x)] <- NA # MAR: depends on x only
+  res <- mar(data.frame(x, w, y), instrument = c(y = "w"))
+  inst <- res$tests[res$tests$test == "instrument", ]
+  expect_gte(inst$power, 0.8)
+  expect_equal(inst$conclusion, "MNAR ruled out")
+  expect_equal(res$overall$result, "mnar_ruled_out")
+  expect_match(res$verdict, "^Not MNAR \\(confident\\)")
+  expect_length(next_steps(res), 0)
+})
+
+test_that("an instrument test with too little power can't rule MNAR out", {
+  set.seed(9)
+  n <- 200
+  x <- rnorm(n)
+  w <- rnorm(n)
+  y <- x + 0.3 * w + rnorm(n)
+  y[runif(n) < stats::plogis(-1 + x)] <- NA
+  res <- mar(data.frame(x, w, y), instrument = c(y = "w"))
+  inst <- res$tests[res$tests$test == "instrument", ]
+  expect_lt(inst$power, 0.8)
+  expect_equal(inst$conclusion, "No evidence of MNAR")
+  expect_match(inst$note, "too little data")
+  expect_true(any(grepl("More rows", next_steps(res))))
+})
+
+test_that("the link check finds gaps at both extremes of a recorded column", {
+  set.seed(10)
+  n <- 1000
+  x <- rnorm(n)
+  y <- rnorm(n)
+  y[abs(x) > 1.2] <- NA
+  res <- mar(data.frame(x, y))
+  expect_lt(res$link$p_adjusted, 0.001)
 })

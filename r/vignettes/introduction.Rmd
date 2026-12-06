@@ -26,12 +26,12 @@ one can then choose the correct method for handling the missing data without int
 
 This package provides four functions to help you categorise the missingness in a dataset:
 
-- `missr()` runs the tests below in one call and reports whether the data are consistent with MCAR, MAR or MNAR.
+- `missr()` runs the tests below in one call and reports whether the data are MCAR, MAR or MNAR when it is confident, or what would let it tell.
 - `mcar()` tests whether the data are MCAR (Little's test).
 - `mar()` and `mnar()` run the same tests of MAR against MNAR and give the same answer.
 
-Each prints a one-sentence verdict, such as "No evidence of MNAR: the data are consistent with MAR".
-Add `verbose = TRUE` to see the statistics behind it.
+Each prints a short verdict, such as "MNAR in `employees` (confident)" or "Not MCAR, but can't tell whether it is MAR or
+MNAR". When missr can't tell, it says what would help. Add `verbose = TRUE` to see the statistics behind it.
 
 ```{r}
 library(missr)
@@ -48,10 +48,8 @@ mar(companydata)
 mar(companydata, instrument = c(employees = "employees_last_year"))
 ```
 
-`mar()` works best with an *instrument*: a fully recorded column linked to the column with gaps that doesn't affect
-whether values go missing. Without one it can miss MNAR, as above.
-
-A test can only find evidence *against* an assumption, so missr never claims the data "are" MAR.
+`mar()` needs an *instrument* to give a confident answer: a fully recorded column linked to the column with gaps that
+doesn't affect whether values go missing. Without one it can't tell MAR from MNAR, as above.
 See `vignette("background")` for why, and for what each test assumes.
 
 This package also provides several toy datasets:
@@ -67,8 +65,8 @@ This package also provides several toy datasets:
   - `testscores`
 
 It also provides `missr_benchmarks`: 60 datasets built from real data that ships with R, with values removed by known
-rules (20 MCAR, 20 MAR and 20 MNAR), each with a valid instrument. missr's own tests require the functions to classify them
-correctly.
+rules (20 MCAR, 20 MAR and 20 MNAR), each with a valid instrument. missr's own tests require it to give at most one wrong
+confident answer on them, and with instruments a confident, correct answer on most of them.
 
 ## Why was missr created?
 

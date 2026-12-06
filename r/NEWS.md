@@ -1,4 +1,59 @@
-# missr (development version)
+# missr 2.2.0
+
+missr now only names a mechanism when it is confident. Otherwise it says it
+can't tell, and what would help. Testing on real datasets and 2,500
+simulated ones showed that 2.1.0 often gave wrong answers with confidence:
+on the simulated data it was wrong 1,286 times without an instrument and
+939 times with one. 2.2.0 is wrong on fewer than 1%.
+
+## Breaking changes
+
+* `missr()$mechanism` is now `NA` unless missr is confident. Without an
+  instrument it is always `NA`, because telling MAR from MNAR, and
+  confirming MCAR, needs one. The verdict says why it can't tell.
+* The default `alpha` is now 0.01 in `missr()`, `mcar()`, `mar()` and
+  `mnar()`. A confident answer is wrong about 1 time in 100 by chance,
+  rather than 1 in 20.
+* A score-test rejection on its own is no longer reported as evidence of
+  MNAR. On data from outside the package it was about as common under MAR
+  as under MNAR. It is now "MNAR or MAR" (`overall$result == "mnar_or_mar"`)
+  with a note, and an instrument is suggested to confirm it. Only an
+  instrument test gives `"evidence_of_mnar"`.
+* New verdict wording. Confident answers say "(confident)": "MCAR
+  (confident)", "MAR (confident)", "MNAR in `x` (confident)". Otherwise:
+  "Not MCAR, but can't tell whether it is MAR or MNAR", "The gaps look
+  random (MCAR), but this isn't certain", or "Not enough data to tell".
+  `mcar()` now says "Not MCAR" instead of "Evidence the data are not MCAR".
+
+## New features
+
+* "What would help": when missr can't tell, it lists what would let it,
+  per column: an instrument (with an explanation of what one is and a
+  suggested candidate), more rows or a more closely linked instrument, or
+  that the column can't be tested and why. `missr()` returns these lines
+  as `next_steps`.
+* "Not enough data to tell". `mcar()` now reports `power`: the chance
+  Little's test had of finding a difference of half a standard deviation
+  between rows with and without gaps. Below 80%, finding nothing is not
+  treated as an answer.
+* MNAR can now be ruled out. An instrument test that finds nothing rules
+  MNAR out when its power to find MNAR (odds of a value going missing
+  doubling per standard deviation of the value) is at least 80%. New result
+  `"mnar_ruled_out"`, and a `power` column in `mar()$tests`. This is what
+  lets `missr()` say "MCAR (confident)" or "MAR (confident)".
+* The instrument test now also catches values going missing at both
+  extremes: the instrument enters as a straight line and a square.
+* New check of whether the gaps follow any fully recorded column, in a
+  straight line or a curve (`mar()$link`). `missr()` uses it as well as
+  Little's test to decide whether data are MCAR, so gaps at both extremes of
+  a recorded column, which Little's test misses, are no longer called MCAR.
+  Its result is shown in `missr()`'s printout.
+* When the score test finds MNAR but an instrument test with enough power
+  rules it out, the result is "MNAR or MAR": the tests disagree.
+* New result `"MNAR or MAR"` when the score test rejects but missingness
+  bends with the fully recorded columns, as in data missing by design below
+  some age. The score test assumes a straight line on the logistic scale,
+  so each score test is paired with a goodness-of-fit check.
 
 ## Bug fixes
 
@@ -13,21 +68,7 @@
   recorded rows (e.g. a column is never missing in one year), the score
   test now says so, instead of "the model could not be fitted (singular
   matrix)".
-* The "confirm with a second test" tip now suggests an instrument for a
-  column that showed evidence of MNAR, not just the first column.
 * Warnings from `splines::ns()` about moving knots no longer reach the user.
-
-## Changes
-
-* New result `"MNAR or MAR"` (`overall$result == "mnar_or_mar"`). The score
-  test assumes the chance of a value being missing follows a straight line
-  on the logistic scale. When missingness bends instead, as in data missing
-  by design below some age, the score test used to report MNAR. Now each
-  score test is paired with a goodness-of-fit check, and when both reject,
-  the column is reported as "MNAR or MAR" and `missr()` returns
-  `mechanism = NA`. On data from `mice::ampute()` with MAR in both tails,
-  false MNAR verdicts fell from 25% to 7%. An instrument test that rejects
-  still counts as evidence of MNAR.
 
 # missr 2.1.0
 

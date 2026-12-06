@@ -78,18 +78,62 @@ def py_literal(x) -> str:
     return json.dumps(x) if isinstance(x, str) else repr(x)
 
 
+# Power a test needs before missr treats "found nothing" as an answer.
+ENOUGH_POWER = 0.8
+
+# Notes on score-test rejections that are not an answer. The verdict reads
+# them back to say why (see mnar_or_mar_reasons()).
+NOTE_BENDS = "whether values are missing bends with the fully recorded columns"
+NOTE_LOW_POWER = "too little data or too weak an instrument to rule out MNAR"
+NOTE_DISAGREE = "the instrument test ruled out MNAR, so the two tests disagree"
+NOTE_UNCONFIRMED = (
+    "the score test alone often raises false alarms; an instrument test can confirm it"
+)
+
+INSTRUMENT_EXPLAINER = (
+    "An instrument is a fully recorded column that is linked to the column "
+    "with gaps but doesn't itself affect whether values go missing. For "
+    "example, last year's staff count is an instrument for this year's."
+)
+
+
+def fmt_pct(x) -> list[str]:
+    """R's paste0(round(100 * x), "%"), with "-" for missing."""
+    return [
+        "-" if is_missing(v) or math.isnan(v) else f"{int(round(100 * float(v)))}%"
+        for v in np.atleast_1d(x)
+    ]
+
+
+def fmt_p_eq_vec(p) -> list[str]:
+    """ "p = 0.03" or "p < 0.001" for each value, formatted together."""
+    return ["p < " + f[1:] if f.startswith("<") else "p = " + f for f in fmt_p(p)]
+
+
 # Verdicts ---------------------------------------------------------------------
 
 
-def mcar_verdict(p_value: float, alpha: float) -> str:
+def mcar_verdict(p_value: float, power: float, alpha: float) -> str:
     if math.isnan(p_value):
         return "Could not test: Little's test statistic could not be computed."
     if p_value < alpha:
         return (
-            "Evidence the data are not MCAR: the recorded values differ "
-            "between rows with and without missing values."
+            "Not MCAR: the recorded values differ between rows with and without "
+            "missing values."
         )
-    return "No evidence against MCAR (this does not prove MCAR)."
+    if math.isnan(power) or power < ENOUGH_POWER:
+        return (
+            "Not enough data to tell. Little's test found no difference between "
+            "rows with and without missing values, but with this few rows it would "
+            "likely miss one. More rows would help."
+        )
+    return (
+        "The gaps look random (MCAR), but this isn't certain. Little's test "
+        "found no difference between rows with and without missing values. "
+        "It only compares averages, so it misses values going missing at both "
+        "extremes (very high and very low). To check for that, run missr() "
+        "with an instrument."
+    )
 
 
 def untested_variables(tests) -> list:
@@ -100,106 +144,145 @@ def untested_variables(tests) -> list:
     return seen
 
 
+def mnar_or_mar_reasons(driven_by: list, tests) -> str:
+    """Why a "MNAR or MAR" result is not an answer, one sentence per reason."""
+
+    def cols(prefix):
+        return [
+            v
+            for v, t, c, note in zip(tests["variable"], tests["test"], tests["conclusion"], tests["note"])
+            if t == "score"
+            and c == "MNAR or MAR"
+            and v in driven_by
+            and not is_missing(note)
+            and note.startswith(prefix)
+        ]
+
+    bends, disagree, unconfirmed = cols(NOTE_BENDS), cols(NOTE_DISAGREE), cols(NOTE_UNCONFIRMED)
+    out = []
+    if unconfirmed:
+        out.append(
+            f"The score test found signs of MNAR in {backtick(unconfirmed)}, but on "
+            "its own it often raises false alarms."
+        )
+    if bends:
+        out.append(
+            f"The gaps in {backtick(bends)} follow the recorded columns in a curved "
+            "way, which the score test can't tell apart from MNAR."
+        )
+    if disagree:
+        out.append(
+            f"For {backtick(disagree)}, the score test found MNAR but the instrument "
+            "test ruled it out."
+        )
+    return " ".join(out)
+
+
 def mar_verdict(result: str, driven_by: list, tests) -> str:
     if result == "evidence_of_mnar":
         return (
-            f"Evidence of MNAR in {backtick(driven_by)}: whether a value is "
-            "missing appears to depend on the missing value itself."
+            f"MNAR in {backtick(driven_by)} (confident): whether a value is missing "
+            "depends on the missing value itself."
+        )
+    if result == "mnar_ruled_out":
+        return (
+            "Not MNAR (confident): the instrument test had enough data to find MNAR "
+            "and found none. The gaps depend only on recorded values (MAR) or on "
+            "nothing at all (MCAR; see mcar())."
         )
     if result == "mnar_or_mar":
-        return (
-            f"MNAR or MAR in {backtick(driven_by)}: whether a value is missing "
-            "depends either on the missing value itself (MNAR) or on the fully "
-            "recorded columns in a way the score test cannot model (MAR). An "
-            "instrument can tell them apart."
+        return "Can't tell whether the data are MAR or MNAR. " + mnar_or_mar_reasons(
+            driven_by, tests
         )
     if result == "no_evidence_of_mnar":
-        untested = untested_variables(tests)
-        out = "No evidence of MNAR: the data are consistent with MAR (this does not prove MAR)."
-        if untested:
-            out += f" Could not test {backtick(untested)}."
-        return out
-    notes = []
-    for note in tests["note"]:
-        if not is_missing(note) and note not in notes:
-            notes.append(note)
-    return "Could not test: " + "; ".join(notes) + "."
+        return (
+            "Can't tell whether the data are MAR or MNAR. The MNAR check found "
+            "nothing, but it isn't strong enough here to rule MNAR out."
+        )
+    return "Can't tell whether the data are MAR or MNAR: no column could be tested for MNAR."
 
 
 # Printing ---------------------------------------------------------------------
 
 
-def instrument_advice(res, fn: str = "mar") -> list[str]:
-    """A short tip on instruments, shown when it would help.
+def next_steps(res, fn: str = "mar") -> list[str]:
+    """What would let missr give a confident answer about MNAR, as lines.
 
-    Shown when no MNAR was found without an instrument (the check is weak
-    alone), or to confirm a finding when a candidate exists.
+    Three cases per column: no instrument (an instrument would help), an
+    instrument with too little power (more rows or a closer instrument would
+    help), or not testable (nothing in this data would help; say why).
     """
+    if res.result in ("evidence_of_mnar", "mnar_ruled_out"):
+        return []
     tests = res.tests
     score = tests[tests["test"] == "score"]
-    lacking = [
+    inst = tests[tests["test"] == "instrument"]
+    ruled_out = list(inst["variable"][inst["conclusion"] == "MNAR ruled out"])
+    testable = list(score["variable"][score["p_value"].notna()])
+    needs_instrument = [
         v
-        for v, inst, p in zip(score["variable"], score["instrument"], score["p_value"])
-        if is_missing(inst) and not math.isnan(p)
+        for v, i, p in zip(score["variable"], score["instrument"], score["p_value"])
+        if is_missing(i) and not math.isnan(p) and v not in ruled_out
     ]
-    cand = res.candidates[res.candidates["variable"].isin(lacking)]
-    cand = cand.drop_duplicates("variable")
-    try_line = []
-    if len(cand) > 0:
-        v, c = cand["variable"].iloc[0], cand["candidate"].iloc[0]
-        try_line = [f"  Try: {fn}(data, instrument={{{py_literal(v)}: {py_literal(c)}}})"]
+    weak = [
+        v
+        for v, note in zip(inst["variable"], inst["note"])
+        if not is_missing(note) and note.startswith(NOTE_LOW_POWER)
+    ]
+    untested = []
+    for v, c in zip(tests["variable"], tests["conclusion"]):
+        if c == "Not testable" and v not in testable and v not in ruled_out and v not in untested:
+            untested.append(v)
 
-    if res.result == "no_evidence_of_mnar" and lacking:
-        no_cand = [v for v in lacking if v not in set(cand["variable"])]
-        lines = [""]
-        lines += wrap(
-            "Tip: this check is much more reliable with an instrument: a fully "
-            "recorded column linked to the column with gaps that doesn't affect "
-            "whether it is missing (e.g. the same measurement from last year).",
-            exdent="  ",
-        )
-        lines += try_line
-        if no_cand:
-            lines += wrap(
-                f"No candidate for {backtick(no_cand)}: consider adding one to your data.",
-                indent="  ",
-                exdent="  ",
-            )
-        return lines
-    # Suggest an instrument for a column the verdict is about.
-    cand_driven = cand[cand["variable"].isin(res.driven_by)]
-    try_driven = []
-    if len(cand_driven) > 0:
-        v, c = cand_driven["variable"].iloc[0], cand_driven["candidate"].iloc[0]
-        try_driven = [f"  Try: {fn}(data, instrument={{{py_literal(v)}: {py_literal(c)}}})"]
-    if res.result == "evidence_of_mnar" and try_driven:
-        return ["", "Tip: to confirm with a second test, name an instrument.", *try_driven]
-    if res.result == "mnar_or_mar" and any(v in lacking for v in res.driven_by):
-        no_cand = [
-            v for v in res.driven_by if v in lacking and v not in set(cand_driven["variable"])
+    out = []
+    # Columns the verdict is about come first.
+    driven = list(res.driven_by)
+    needs_instrument = [v for v in driven if v in needs_instrument] + [
+        v for v in needs_instrument if v not in driven
+    ]
+    if needs_instrument:
+        cand = res.candidates[res.candidates["variable"].isin(needs_instrument)]
+        order = {v: k for k, v in enumerate(needs_instrument)}
+        cand = cand.iloc[
+            sorted(range(len(cand)), key=lambda k: order[cand["variable"].iloc[k]])
         ]
-        lines = [""]
-        lines += wrap(
-            "Tip: an instrument can tell these apart: a fully recorded column "
-            "linked to the column with gaps that doesn't affect whether it is "
-            "missing (e.g. the same measurement from last year).",
+        cand = cand.drop_duplicates("variable")
+        no_cand = [v for v in needs_instrument if v not in set(cand["variable"])]
+        out += wrap(
+            f"- An instrument for {backtick(needs_instrument)}. {INSTRUMENT_EXPLAINER}",
             exdent="  ",
         )
-        if try_driven:
-            lines += try_driven
-            lines += wrap(
-                f"Only if `{c}` does not itself affect whether `{v}` is missing.",
+        if len(cand) > 0:
+            v, c = cand["variable"].iloc[0], cand["candidate"].iloc[0]
+            out.append(f"  Try: {fn}(data, instrument={{{py_literal(v)}: {py_literal(c)}}})")
+            out += wrap(
+                f"Only if `{c}` doesn't itself affect whether `{v}` is missing.",
                 indent="  ",
                 exdent="  ",
             )
         if no_cand:
-            lines += wrap(
-                f"No candidate for {backtick(no_cand)}: consider adding one to your data.",
+            out += wrap(
+                f"No candidate in your data for {backtick(no_cand)}: consider adding one.",
                 indent="  ",
                 exdent="  ",
             )
-        return lines
-    return []
+    if weak:
+        out += wrap(
+            f"- More rows, or an instrument more closely linked to {backtick(weak)}. "
+            "The instrument test found no sign of MNAR, but had too little data to "
+            "rule it out.",
+            exdent="  ",
+        )
+    if out:
+        out = ["", "What would help:", *out]
+    if untested:
+        out += ["", "Can't be tested for MNAR:"]
+        seen = set()
+        for v, c, note in zip(tests["variable"], tests["conclusion"], tests["note"]):
+            if v in untested and c == "Not testable" and v not in seen:
+                seen.add(v)
+                out += wrap(f"`{v}`: {note}", indent="  ", exdent="    ")
+    return out
 
 
 def table_lines(columns: dict) -> list[str]:
@@ -235,6 +318,7 @@ def mar_details(res) -> list[str]:
             "statistic": fmt_num(tests["statistic"].to_numpy(dtype=float)),
             "p_value": fmt_p(tests["p_value"].to_numpy(dtype=float)),
             "p_adjusted": fmt_p(tests["p_adjusted"].to_numpy(dtype=float)),
+            "power": fmt_pct(tests["power"].to_numpy(dtype=float)),
             "conclusion": list(tests["conclusion"]),
         }
     )
@@ -246,6 +330,20 @@ def mar_details(res) -> list[str]:
     if notes:
         lines += ["", "Notes:"]
         lines += [f"  {v} ({t}): {note}" for v, t, note in notes]
+    link = res.link[res.link["p_value"].notna()]
+    if len(link) > 0:
+        lines += ["", "Do the gaps follow a recorded column? (Holm-adjusted p)"]
+        lines += [
+            f"  {v}: {p}"
+            for v, p in zip(link["variable"], fmt_p_eq_vec(link["p_adjusted"].to_numpy(dtype=float)))
+        ]
+    lines += [
+        "",
+        "Power: the instrument test's chance of finding MNAR where the odds of",
+        "a value going missing double for each standard deviation of the value",
+        "(rising with the value or at both extremes). MNAR is ruled out only when",
+        f"the test finds nothing and power is at least {100 * ENOUGH_POWER:g}%.",
+    ]
     lines += ["", "Assumptions:"]
     lines += wrap(
         "- Score test: the chance a value is missing follows a logistic model in "
@@ -273,6 +371,8 @@ def mcar_details(res) -> list[str]:
         f"  statistic (d^2):    {fmt_num(res.statistic)[0]}",
         f"  degrees of freedom: {'NA' if res.degrees_freedom is None else res.degrees_freedom}",
         f"  p-value:            {fmt_p(res.p_value)[0]} (alpha = {fmt_alpha(res.alpha)})",
+        f"  power:              {fmt_pct(res.power)[0]} (chance of finding a half-SD "
+        f"difference; needs {100 * ENOUGH_POWER:g}%)",
         f"  missing patterns:   {'NA' if res.missing_patterns is None else res.missing_patterns}",
         "",
         "Assumptions:",

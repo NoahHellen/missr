@@ -48,8 +48,28 @@ test_that("mcar() calculates correct statistics", {
 
 test_that("mcar() gives a plain-English verdict", {
   testthat::skip_on_cran()
-  expect_match(mcar(pollutionlevels)$verdict, "^No evidence against MCAR")
-  expect_match(mcar(healthcheck)$verdict, "^Evidence the data are not MCAR")
+  expect_match(mcar(companydata)$verdict, "^Not MCAR")
+  # Too few rows with gaps to find a medium difference at alpha = 0.01.
+  expect_match(mcar(pollutionlevels)$verdict, "^Not enough data to tell")
+  expect_match(
+    mcar(pollutionlevels, alpha = 0.05)$verdict,
+    "^The gaps look random \\(MCAR\\), but"
+  )
+  big <- missr_benchmarks$data[[which(missr_benchmarks$id == "mcar_quakes_01")]]
+  expect_match(mcar(big)$verdict, "^The gaps look random \\(MCAR\\), but")
+})
+
+test_that("mcar() power follows the noncentral chi-squared formula", {
+  res <- mcar(pollutionlevels)
+  ind <- 1 * !is.na(pollutionlevels)
+  n <- nrow(ind)
+  m <- sum(rowSums(ind) < ncol(ind))
+  ncp <- 0.5^2 * m * (n - m) / n
+  expect_equal(
+    res$power,
+    stats::pchisq(stats::qchisq(0.99, 3), 3, ncp = ncp, lower.tail = FALSE)
+  )
+  expect_lt(res$power, 0.8)
 })
 
 test_that("mcar() verbose only changes printing", {

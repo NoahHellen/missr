@@ -26,14 +26,15 @@ knitr::opts_chunk$set(
 missr tests how your data went missing:
 
 - `missr()`: one call that runs the tests below and reports whether the data
-  are consistent with MCAR, MAR or MNAR.
+  are MCAR, MAR or MNAR, when it is confident, or what would let it tell.
 - `mcar()`: are the data missing completely at random (MCAR)?
 - `mar()` / `mnar()`: are the data missing at random (MAR), or is there
   evidence they are missing not at random (MNAR)? Both names run the same
   tests.
 
-Every function prints a one-sentence verdict. Add `verbose = TRUE` to see
-the statistics behind it.
+Every function prints a short verdict. When missr can't tell, it says so
+and says what would help. Add `verbose = TRUE` to see the statistics behind
+it.
 
 ## Installation
 
@@ -68,7 +69,8 @@ mar(healthcheck)
 ```
 
 `companydata` is MNAR: firms with fewer employees tend to leave `employees`
-blank. On its own, `mar()` can miss this, so it suggests an *instrument*:
+blank. Without more information missr can't tell this from MAR, so it
+suggests an *instrument*:
 
 ```{r}
 missr(companydata)
@@ -88,13 +90,20 @@ measurement from an earlier time or another source.
 
 ## What the verdicts mean
 
-A test can find evidence *against* an assumption, but it can never prove
-one. So missr never says "the data are MAR". At best it says "No evidence
-of MNAR: the data are consistent with MAR".
+missr only names a mechanism when it is confident: "MCAR (confident)",
+"MAR (confident)" or "MNAR in `x` (confident)". Otherwise it says it can't
+tell, and what would help:
+
+- "Not MCAR, but can't tell whether it is MAR or MNAR": an instrument would
+  tell them apart.
+- "The gaps look random (MCAR), but this isn't certain": gaps that depend on
+  the missing values themselves can look random. An instrument would check.
+- "Not enough data to tell": more rows would help.
 
 Telling MAR from MNAR is impossible from the data alone, because the
-evidence is in the values that are missing. `mar()` therefore makes a
-stated assumption, explained in `?mar` and `vignette("background")`.
+evidence is in the values that are missing. So without an instrument, missr
+never gives a confident MAR or MNAR. The tests and their assumptions are
+explained in `?mar` and `vignette("background")`.
 
 ## Checked against known answers
 
@@ -102,11 +111,13 @@ stated assumption, explained in `?mar` and `vignette("background")`.
 R, with values removed by known rules: 20 MCAR, 20 MAR and 20 MNAR. Before
 each release, missr's own tests require that:
 
-- `mcar()` classifies them correctly (allowing the usual 1 in 20 false
-  alarm on MCAR data);
-- `mar()` wrongly reports MNAR on at most 2 of the 40 MCAR and MAR datasets;
-- `mar()` catches every MNAR dataset when given an instrument. Without one
-  it catches about half.
+- `missr()` gives at most one wrong confident answer on the 60 datasets;
+- with instruments, it gives a confident, correct answer on most of them
+  (at least 16 of 20 MNAR, 9 of 20 MAR and 9 of 20 MCAR);
+- without instruments, it never names a mechanism.
+
+On 2,500 further simulated datasets, missr gave a wrong confident answer on
+fewer than 1%.
 
 ## License
 

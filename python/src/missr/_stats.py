@@ -243,6 +243,18 @@ def holm(p: np.ndarray) -> np.ndarray:
     return out
 
 
+def power_chisq(df: float, ncp: float, alpha: float) -> float:
+    """Chance a chi-squared test at level `alpha` rejects when the statistic is
+    noncentral chi-squared with `df` and noncentrality `ncp`. R's
+    pchisq(qchisq(1 - alpha, df), df, ncp = ncp, lower.tail = FALSE)."""
+    if not np.isfinite(df) or df < 1 or not np.isfinite(ncp) or ncp < 0:
+        return float("nan")
+    crit = stats.chi2.ppf(1.0 - alpha, df)
+    if ncp == 0:
+        return float(stats.chi2.sf(crit, df))
+    return float(stats.ncx2.sf(crit, df, ncp))
+
+
 def pchisq_upper(x: float, df: float) -> float:
     """R's pchisq(x, df, lower.tail = FALSE), including df = 0."""
     if not np.isfinite(x) or not np.isfinite(df) or df < 0:

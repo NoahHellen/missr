@@ -1,6 +1,6 @@
 Package: missr
 Title: Test Missing Data Mechanisms (MCAR, MAR, MNAR)
-Version: 2.1.0
+Version: 2.2.0
 Authors@R:
     person(c("Noah", "William", "Trelawny"), "Hellen", , "noahhellen@gmail.com", role = c("aut", "cre", "cph"))
 Maintainer: Noah William Trelawny Hellen <noahhellen@gmail.com>

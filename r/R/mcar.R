@@ -5,9 +5,14 @@
 #' `mcar()` performs Little's test of whether missing data are missing
 #' completely at random (MCAR). It prints one verdict:
 #'
-#' * "Evidence the data are not MCAR": the recorded values differ between
-#'   rows with and without missing values.
-#' * "No evidence against MCAR". This does not prove MCAR.
+#' * "Not MCAR": the recorded values differ between rows with and without
+#'   missing values.
+#' * "Not enough data to tell": no difference found, but the test had less
+#'   than an 80% chance of finding a difference of half a standard deviation.
+#' * "The gaps look random (MCAR), but this isn't certain": no difference
+#'   found with enough data. Little's test only compares averages, so it
+#'   misses values going missing at both extremes; [missr()] with an
+#'   instrument can check for that.
 #'
 #' Set `verbose = TRUE` to also see the statistics. The null hypothesis is
 #' that the data are MCAR.
@@ -22,7 +27,8 @@
 #' traceability.
 #'
 #' @param data A data frame.
-#' @param alpha Significance level, default `0.05`.
+#' @param alpha Significance level, default `0.01`. missr only gives a
+#'   confident answer when a test passes this level.
 #' @param verbose If `TRUE`, print the statistics as well as the verdict.
 #'   Only affects printing: the returned object always holds every number.
 #' @param debug A logical value used only for unit testing.
@@ -32,6 +38,9 @@
 #' \item{statistic}{The d^2 statistic}
 #' \item{degrees_freedom}{Degrees of freedom of chi-squared distribution}
 #' \item{p_value}{P-value of the test}
+#' \item{power}{The test's chance of detecting a medium difference (half a
+#'   standard deviation) between rows with and without gaps. Below 0.8,
+#'   there is not enough data to call the gaps random.}
 #' \item{missing_patterns}{Number of missing patterns}
 #' \item{alpha, verbose}{The arguments used.}
 #'
@@ -49,7 +58,7 @@
 #' Multivariate Data with Missing Values. Journal of the
 #' American Statistical Association. 1988;83(404):1198-202.
 #' \doi{10.1080/01621459.1988.10478722}
-mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
+mcar <- function(data, alpha = 0.01, verbose = FALSE, debug = FALSE) {
   # Input checks
   if (!is.data.frame(data)) {
     stop("Expected a data.frame object.", call. = FALSE)
@@ -82,7 +91,9 @@ mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
     y <- y[!constant]
   }
   if (ncol(y) == 0 || !anyNA(y)) {
-    return(new_missr_mcar(NA_real_, NA_integer_, NA_real_, NA_integer_, alpha, verbose))
+    return(new_missr_mcar(
+      NA_real_, NA_integer_, NA_real_, NA_integer_, NA_real_, alpha, verbose
+    ))
   }
 
   # Number of variables (p)
@@ -151,17 +162,40 @@ mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
   d2 <- sum(d2j)
   df <- sum(pj) - p
   p_val <- stats::pchisq(d2, df, lower.tail = FALSE)
+  power <- mcar_power(ind, df, alpha)
 
-  new_missr_mcar(d2, df, p_val, total_miss, alpha, verbose)
+  new_missr_mcar(d2, df, p_val, total_miss, power, alpha, verbose)
 }
 
-new_missr_mcar <- function(d2, df, p_val, total_miss, alpha, verbose) {
+# Effect size Little's test must be able to detect before missr calls the
+# gaps random: rows with and without gaps differ by half a standard
+# deviation (a "medium" difference) in one recorded column.
+mcar_effect <- 0.5
+
+# Little's test's chance of detecting a difference of size `mcar_effect`.
+# With m rows that have gaps out of n, a shift of d standard deviations in
+# one column adds about d^2 * m * (n - m) / n to the statistic, which is then
+# noncentral chi-squared with the test's degrees of freedom.
+# ind: 1 where a value is recorded, 0 where missing.
+mcar_power <- function(ind, df, alpha) {
+  if (is.na(df) || df < 1) {
+    return(NA_real_)
+  }
+  any_recorded <- rowSums(ind) > 0
+  n <- sum(any_recorded)
+  m <- sum(any_recorded & rowSums(ind) < ncol(ind))
+  ncp <- mcar_effect^2 * m * (n - m) / n
+  stats::pchisq(stats::qchisq(1 - alpha, df), df, ncp = ncp, lower.tail = FALSE)
+}
+
+new_missr_mcar <- function(d2, df, p_val, total_miss, power, alpha, verbose) {
   structure(
     list(
-      verdict = mcar_verdict(p_val, alpha),
+      verdict = mcar_verdict(p_val, power, alpha),
       statistic = d2,
       degrees_freedom = df,
       p_value = p_val,
+      power = power,
       missing_patterns = total_miss,
       alpha = alpha,
       verbose = verbose

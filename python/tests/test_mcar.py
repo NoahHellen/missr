@@ -48,9 +48,29 @@ def test_calculates_correct_statistics(data):
     assert out.p_value == pytest.approx(0.684354552, rel=1e-7)
 
 
-def test_plain_english_verdict(data):
-    assert mcar(data["pollutionlevels"]).verdict.startswith("No evidence against MCAR")
-    assert mcar(data["healthcheck"]).verdict.startswith("Evidence the data are not MCAR")
+def test_plain_english_verdict(data, benchmarks):
+    assert mcar(data["companydata"]).verdict.startswith("Not MCAR")
+    # Too few rows with gaps to find a medium difference at alpha = 0.01.
+    assert mcar(data["pollutionlevels"]).verdict.startswith("Not enough data to tell")
+    assert mcar(data["pollutionlevels"], alpha=0.05).verdict.startswith(
+        "The gaps look random (MCAR), but"
+    )
+    big = benchmarks.set_index("id").loc["mcar_quakes_01", "data"]
+    assert mcar(big).verdict.startswith("The gaps look random (MCAR), but")
+
+
+def test_power_follows_the_noncentral_chi_squared_formula(data):
+    from scipy import stats
+
+    d = data["pollutionlevels"]
+    res = mcar(d)
+    observed = d.notna().to_numpy()
+    n = len(observed)
+    m = int((observed.sum(axis=1) < observed.shape[1]).sum())
+    ncp = 0.5**2 * m * (n - m) / n
+    expected = stats.ncx2.sf(stats.chi2.ppf(0.99, 3), 3, ncp)
+    assert res.power == pytest.approx(expected, rel=1e-12)
+    assert res.power < 0.8
 
 
 def test_verbose_only_changes_printing(data):

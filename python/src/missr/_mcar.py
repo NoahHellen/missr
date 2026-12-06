@@ -10,7 +10,12 @@ import pandas as pd
 
 from . import _format as fmt
 from ._checks import check_alpha, check_input, check_verbose, is_logical
-from ._stats import em_norm, pchisq_upper, quiet_fp, r_solve
+from ._stats import em_norm, pchisq_upper, power_chisq, quiet_fp, r_solve
+
+# Effect size Little's test must be able to detect before missr calls the
+# gaps random: rows with and without gaps differ by half a standard deviation
+# (a "medium" difference) in one recorded column.
+MCAR_EFFECT = 0.5
 
 
 @dataclass(repr=False)
@@ -28,6 +33,10 @@ class McarResult:
         no column with gaps is left to test).
     p_value : float
         P-value of the test (NaN if it could not be computed).
+    power : float
+        The test's chance of detecting a medium difference (half a standard
+        deviation) between rows with and without gaps. Below 0.8, there is not
+        enough data to call the gaps random.
     missing_patterns : int
         Number of distinct missing-data patterns.
     alpha, verbose
@@ -38,6 +47,7 @@ class McarResult:
     statistic: float
     degrees_freedom: int | None
     p_value: float
+    power: float
     missing_patterns: int | None
     alpha: float
     verbose: bool = False
@@ -79,6 +89,23 @@ def data_matrix(df: pd.DataFrame) -> tuple[np.ndarray, bool]:
     return np.column_stack(cols), encoded
 
 
+def mcar_power(observed: np.ndarray, dof, alpha: float) -> float:
+    """Little's test's chance of detecting a difference of size MCAR_EFFECT.
+
+    With m rows that have gaps out of n, a shift of d standard deviations in
+    one column adds about d² m (n - m) / n to the statistic, which is then
+    noncentral chi-squared with the test's degrees of freedom.
+    """
+    if dof is None or dof < 1:
+        return float("nan")
+    counts = observed.sum(axis=1)
+    any_recorded = counts > 0
+    n = int(any_recorded.sum())
+    m = int((any_recorded & (counts < observed.shape[1])).sum())
+    ncp = MCAR_EFFECT**2 * m * (n - m) / n
+    return power_chisq(dof, ncp, alpha)
+
+
 @quiet_fp
 def little_test(y: np.ndarray):
     """Little's d² (equation 5 of Little 1988), degrees of freedom, patterns."""
@@ -105,14 +132,19 @@ def little_test(y: np.ndarray):
     return d2, sum_pj - p, len(keys)
 
 
-def mcar(data, alpha: float = 0.05, verbose: bool = False) -> McarResult:
+def mcar(data, alpha: float = 0.01, verbose: bool = False) -> McarResult:
     """Little's test of whether missing data are missing completely at random.
 
     Prints one verdict:
 
-    * "Evidence the data are not MCAR": the recorded values differ between
-      rows with and without missing values.
-    * "No evidence against MCAR". This does not prove MCAR.
+    * "Not MCAR": the recorded values differ between rows with and without
+      missing values.
+    * "Not enough data to tell": no difference found, but the test had less
+      than an 80% chance of finding a difference of half a standard deviation.
+    * "The gaps look random (MCAR), but this isn't certain": no difference
+      found with enough data. Little's test only compares averages, so it
+      misses values going missing at both extremes; :func:`missr` with an
+      instrument can check for that.
 
     The null hypothesis is that the data are MCAR. The mean and covariance
     are estimated by maximum likelihood with the EM algorithm, and the d²
@@ -125,7 +157,8 @@ def mcar(data, alpha: float = 0.05, verbose: bool = False) -> McarResult:
         The data. Text and categorical columns are encoded as integer codes
         (with a warning): check the result is interpretable.
     alpha : float
-        Significance level, default 0.05.
+        Significance level, default 0.01. missr only gives a confident answer
+        when a test passes this level.
     verbose : bool
         If True, print the statistics as well as the verdict. Only affects
         printing: the result always holds every number.
@@ -144,8 +177,7 @@ def mcar(data, alpha: float = 0.05, verbose: bool = False) -> McarResult:
     --------
     >>> from missr import mcar, load_dataset
     >>> mcar(load_dataset("pollutionlevels"))  # doctest: +ELLIPSIS
-    No evidence against MCAR (this does not prove MCAR).
-    ...
+    Not enough data to tell...
     """
     df = check_input(data)
     check_alpha(alpha)
@@ -174,21 +206,24 @@ def mcar(data, alpha: float = 0.05, verbose: bool = False) -> McarResult:
     if y.shape[1] == 0 or not np.isnan(y).any():
         nan = float("nan")
         return McarResult(
-            verdict=fmt.mcar_verdict(nan, alpha),
+            verdict=fmt.mcar_verdict(nan, nan, alpha),
             statistic=nan,
             degrees_freedom=None,
             p_value=nan,
+            power=nan,
             missing_patterns=None,
             alpha=alpha,
             verbose=bool(verbose),
         )
     d2, dof, patterns = little_test(y)
     p_value = pchisq_upper(d2, dof)
+    power = mcar_power(~np.isnan(y), dof, alpha)
     return McarResult(
-        verdict=fmt.mcar_verdict(p_value, alpha),
+        verdict=fmt.mcar_verdict(p_value, power, alpha),
         statistic=d2,
         degrees_freedom=int(dof),
         p_value=p_value,
+        power=power,
         missing_patterns=int(patterns),
         alpha=alpha,
         verbose=bool(verbose),

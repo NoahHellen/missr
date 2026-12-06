@@ -2,124 +2,186 @@
 
 instrument_explainer <- paste(
   "An instrument is a fully recorded column that is linked to the column",
-  "with gaps but does not itself affect whether values go missing, such as",
-  "the same measurement taken earlier or from another source."
+  "with gaps but doesn't itself affect whether values go missing. For",
+  "example, last year's staff count is an instrument for this year's."
 )
 
-# A short tip on instruments. Shown when no MNAR was found without one
-# (the check is weak alone), or to confirm a finding when a candidate exists.
-# Returns character lines (possibly none).
-instrument_advice <- function(x) {
-  score <- x$tests[x$tests$test == "score", ]
-  lacking <- score$variable[is.na(score$instrument) & !is.na(score$p_value)]
-  cand <- x$candidates[x$candidates$variable %in% lacking, ]
-  cand <- cand[!duplicated(cand$variable), ]
-  try_line <- if (nrow(cand) > 0) {
-    sprintf(
-      "  Try: mar(data, instrument = c(%s = \"%s\"))",
-      cand$variable[1], cand$candidate[1]
-    )
+# What would let missr give a confident answer about MNAR, as character
+# lines (possibly none). `fn` is the function to show in the example call.
+# Three cases per column: no instrument (an instrument would help), an
+# instrument with too little power (more rows or a closer instrument would
+# help), or not testable (nothing in this data would help; say why).
+next_steps <- function(x, fn = "mar") {
+  if (x$overall$result %in% c("evidence_of_mnar", "mnar_ruled_out")) {
+    return(character(0))
   }
-  wrap <- function(...) strwrap(paste0(...), width = 76, exdent = 2)
+  tests <- x$tests
+  score <- tests[tests$test == "score", ]
+  inst <- tests[tests$test == "instrument", ]
+  ruled_out <- inst$variable[inst$conclusion == "MNAR ruled out"]
+  testable <- score$variable[!is.na(score$p_value)]
+  needs_instrument <- setdiff(
+    score$variable[is.na(score$instrument) & !is.na(score$p_value)],
+    ruled_out
+  )
+  weak <- inst$variable[!is.na(inst$note) &
+    startsWith(inst$note, note_low_power)]
+  untested <- unique(tests$variable[tests$conclusion == "Not testable" &
+    !tests$variable %in% c(testable, ruled_out)])
+  wrap <- function(..., indent = 0) {
+    strwrap(paste0(...), width = 76, indent = indent, exdent = 2)
+  }
 
-  if (x$overall$result == "no_evidence_of_mnar" && length(lacking) > 0) {
-    no_cand <- setdiff(lacking, cand$variable)
-    return(c(
-      "",
-      wrap(
-        "Tip: this check is much more reliable with an instrument: a fully ",
-        "recorded column linked to the column with gaps that doesn't affect ",
-        "whether it is missing (e.g. the same measurement from last year)."
-      ),
-      try_line,
-      if (length(no_cand) > 0) {
-        strwrap(paste0(
-          "No candidate for ", backtick(no_cand),
-          ": consider adding one to your data."
-        ), width = 76, indent = 2, exdent = 2)
-      }
-    ))
-  }
+  out <- character(0)
+  # Columns the verdict is about come first.
   driven <- strsplit(x$overall$driven_by %||% "", ", ")[[1]]
-  # Suggest an instrument for a column the verdict is about.
-  cand_driven <- cand[cand$variable %in% driven, ]
-  try_driven <- if (nrow(cand_driven) > 0) {
-    sprintf(
-      "  Try: mar(data, instrument = c(%s = \"%s\"))",
-      cand_driven$variable[1], cand_driven$candidate[1]
-    )
-  }
-  if (x$overall$result == "evidence_of_mnar" && nrow(cand_driven) > 0) {
-    return(c("", "Tip: to confirm with a second test, name an instrument.", try_driven))
-  }
-  if (x$overall$result == "mnar_or_mar" && any(driven %in% lacking)) {
-    no_cand <- setdiff(intersect(driven, lacking), cand_driven$variable)
-    return(c(
-      "",
+  needs_instrument <- c(
+    intersect(driven, needs_instrument), setdiff(needs_instrument, driven)
+  )
+  if (length(needs_instrument) > 0) {
+    cand <- x$candidates[x$candidates$variable %in% needs_instrument, ]
+    cand <- cand[order(match(cand$variable, needs_instrument)), ]
+    cand <- cand[!duplicated(cand$variable), ]
+    no_cand <- setdiff(needs_instrument, cand$variable)
+    out <- c(
+      out,
       wrap(
-        "Tip: an instrument can tell these apart: a fully recorded column ",
-        "linked to the column with gaps that doesn't affect whether it is ",
-        "missing (e.g. the same measurement from last year)."
+        "- An instrument for ", backtick(needs_instrument), ". ",
+        instrument_explainer
       ),
-      if (!is.null(try_driven)) {
-        c(try_driven, strwrap(paste0(
-          "Only if `", cand_driven$candidate[1], "` does not itself affect ",
-          "whether `", cand_driven$variable[1], "` is missing."
-        ), width = 76, indent = 2, exdent = 2))
+      if (nrow(cand) > 0) {
+        c(
+          sprintf(
+            "  Try: %s(data, instrument = c(%s = \"%s\"))",
+            fn, cand$variable[1], cand$candidate[1]
+          ),
+          wrap("Only if `", cand$candidate[1], "` doesn't itself affect ",
+            "whether `", cand$variable[1], "` is missing.",
+            indent = 2
+          )
+        )
       },
       if (length(no_cand) > 0) {
-        strwrap(paste0(
-          "No candidate for ", backtick(no_cand),
-          ": consider adding one to your data."
-        ), width = 76, indent = 2, exdent = 2)
+        wrap("No candidate in your data for ", backtick(no_cand),
+          ": consider adding one.",
+          indent = 2
+        )
       }
+    )
+  }
+  if (length(weak) > 0) {
+    out <- c(out, wrap(
+      "- More rows, or an instrument more closely linked to ",
+      backtick(weak), ". The instrument test found no sign of MNAR, but ",
+      "had too little data to rule it out."
     ))
   }
-  character(0)
+  if (length(out)) out <- c("", "What would help:", out)
+  if (length(untested) > 0) {
+    rows <- tests[tests$variable %in% untested &
+      tests$conclusion == "Not testable", ]
+    rows <- rows[!duplicated(rows$variable), ]
+    out <- c(
+      out, "", "Can't be tested for MNAR:",
+      unlist(lapply(seq_len(nrow(rows)), function(i) {
+        strwrap(paste0("`", rows$variable[i], "`: ", rows$note[i]),
+          width = 76, indent = 2, exdent = 4
+        )
+      }))
+    )
+  }
+  out
 }
 
 `%||%` <- function(a, b) if (is.null(a) || is.na(a)) b else a
 
-mar_verdict <- function(res) {
+# Why a "MNAR or MAR" result is not an answer, one sentence per reason.
+mnar_or_mar_reasons <- function(res) {
   tests <- res$tests
-  untested <- unique(tests$variable[tests$conclusion == "Not testable"])
+  driven <- strsplit(res$overall$driven_by %||% "", ", ")[[1]]
+  open <- tests$test == "score" & tests$conclusion == "MNAR or MAR" &
+    tests$variable %in% driven & !is.na(tests$note)
+  cols <- function(prefix) {
+    tests$variable[open & startsWith(tests$note, prefix)]
+  }
+  bends <- cols(note_bends)
+  disagree <- cols(note_disagree)
+  unconfirmed <- cols(note_unconfirmed)
+  paste(c(
+    if (length(unconfirmed)) {
+      paste0(
+        "The score test found signs of MNAR in ", backtick(unconfirmed),
+        ", but on its own it often raises false alarms."
+      )
+    },
+    if (length(bends)) {
+      paste0(
+        "The gaps in ", backtick(bends), " follow the recorded columns in ",
+        "a curved way, which the score test can't tell apart from MNAR."
+      )
+    },
+    if (length(disagree)) {
+      paste0(
+        "For ", backtick(disagree), ", the score test found MNAR but the ",
+        "instrument test ruled it out."
+      )
+    }
+  ), collapse = " ")
+}
+
+mar_verdict <- function(res) {
+  driven <- strsplit(res$overall$driven_by %||% "", ", ")[[1]]
   switch(res$overall$result,
     evidence_of_mnar = paste0(
-      "Evidence of MNAR in ", backtick(strsplit(res$overall$driven_by, ", ")[[1]]),
-      ": whether a value is missing appears to depend on the missing value itself."
+      "MNAR in ", backtick(driven), " (confident): whether a value is ",
+      "missing depends on the missing value itself."
     ),
-    mnar_or_mar = paste0(
-      "MNAR or MAR in ", backtick(strsplit(res$overall$driven_by, ", ")[[1]]),
-      ": whether a value is missing depends either on the missing value ",
-      "itself (MNAR) or on the fully recorded columns in a way the score ",
-      "test cannot model (MAR). An instrument can tell them apart."
+    mnar_ruled_out = paste0(
+      "Not MNAR (confident): the instrument test had enough data to find ",
+      "MNAR and found none. The gaps depend only on recorded values (MAR) ",
+      "or on nothing at all (MCAR; see mcar())."
+    ),
+    mnar_or_mar = paste(
+      "Can't tell whether the data are MAR or MNAR.", mnar_or_mar_reasons(res)
     ),
     no_evidence_of_mnar = paste0(
-      "No evidence of MNAR: the data are consistent with MAR ",
-      "(this does not prove MAR).",
-      if (length(untested)) {
-        paste0(" Could not test ", backtick(untested), ".")
-      }
+      "Can't tell whether the data are MAR or MNAR. The MNAR check found ",
+      "nothing, but it isn't strong enough here to rule MNAR out."
     ),
     not_testable = paste0(
-      "Could not test: ",
-      paste(unique(stats::na.omit(tests$note)), collapse = "; "), "."
+      "Can't tell whether the data are MAR or MNAR: no column could be ",
+      "tested for MNAR."
     )
   )
 }
 
-mcar_verdict <- function(p_value, alpha) {
+mcar_verdict <- function(p_value, power, alpha) {
   if (is.na(p_value)) {
     "Could not test: Little's test statistic could not be computed."
   } else if (p_value < alpha) {
     paste(
-      "Evidence the data are not MCAR: the recorded values differ",
-      "between rows with and without missing values."
+      "Not MCAR: the recorded values differ between rows with and without",
+      "missing values."
+    )
+  } else if (is.na(power) || power < enough_power) {
+    paste(
+      "Not enough data to tell. Little's test found no difference between",
+      "rows with and without missing values, but with this few rows it would",
+      "likely miss one. More rows would help."
     )
   } else {
-    "No evidence against MCAR (this does not prove MCAR)."
+    paste(
+      "The gaps look random (MCAR), but this isn't certain. Little's test",
+      "found no difference between rows with and without missing values.",
+      "It only compares averages, so it misses values going missing at both",
+      "extremes (very high and very low). To check for that, run missr()",
+      "with an instrument."
+    )
   }
 }
+
+# Power a test needs before missr treats "found nothing" as an answer.
+enough_power <- 0.8
 
 backtick <- function(x) {
   x <- paste0("`", x, "`")
@@ -131,6 +193,16 @@ backtick <- function(x) {
 
 fmt_p <- function(p) {
   ifelse(is.na(p), "-", format.pval(p, digits = 2, eps = 0.001))
+}
+
+fmt_pct <- function(x) {
+  ifelse(is.na(x), "-", paste0(round(100 * x), "%"))
+}
+
+# "p = 0.03" or "p < 0.001", vectorised.
+fmt_p_eq_vec <- function(p) {
+  f <- fmt_p(p)
+  ifelse(startsWith(f, "<"), paste("p <", sub("^< *", "", f)), paste("p =", f))
 }
 
 fmt_num <- function(x) {
@@ -147,7 +219,7 @@ fmt_num <- function(x) {
 #' @return `x`, invisibly.
 #' @export
 print.missr_mar <- function(x, verbose = x$verbose, ...) {
-  cat(c(x$verdict, instrument_advice(x)), sep = "\n")
+  cat(c(strwrap(x$verdict, width = 76), next_steps(x)), sep = "\n")
   if (isTRUE(verbose)) {
     cat("\n")
     print_mar_details(x)
@@ -176,6 +248,7 @@ print_mar_details <- function(x) {
     statistic = fmt_num(x$tests$statistic),
     p_value = fmt_p(x$tests$p_value),
     p_adjusted = fmt_p(x$tests$p_adjusted),
+    power = fmt_pct(x$tests$power),
     conclusion = x$tests$conclusion,
     stringsAsFactors = FALSE
   )
@@ -190,6 +263,21 @@ print_mar_details <- function(x) {
       )
     }
   }
+  link <- x$link[!is.na(x$link$p_value), ]
+  if (nrow(link) > 0) {
+    cat(
+      "\nDo the gaps follow a recorded column? (Holm-adjusted p)\n",
+      paste0("  ", link$variable, ": ", fmt_p_eq_vec(link$p_adjusted), "\n"),
+      sep = ""
+    )
+  }
+  cat(
+    "\nPower: the instrument test's chance of finding MNAR where the odds of\n",
+    "a value going missing double for each standard deviation of the value\n",
+    "(rising with the value or at both extremes). MNAR is ruled out only when\n",
+    "the test finds nothing and power is at least ", 100 * enough_power, "%.\n",
+    sep = ""
+  )
   cat(
     "\nAssumptions:\n",
     paste(strwrap(paste(
@@ -213,7 +301,7 @@ print_mar_details <- function(x) {
 #' @rdname print.missr_mar
 #' @export
 print.missr_mcar <- function(x, verbose = x$verbose, ...) {
-  cat(x$verdict, "\n", sep = "")
+  cat(strwrap(x$verdict, width = 76), sep = "\n")
   if (isTRUE(verbose)) {
     cat("\n")
     print_mcar_details(x)
@@ -230,6 +318,9 @@ print_mcar_details <- function(x) {
     "  statistic (d^2):    ", fmt_num(x$statistic), "\n",
     "  degrees of freedom: ", x$degrees_freedom, "\n",
     "  p-value:            ", fmt_p(x$p_value), " (alpha = ", x$alpha, ")\n",
+    "  power:              ", fmt_pct(x$power),
+    " (chance of finding a half-SD difference; needs ", 100 * enough_power,
+    "%)\n",
     "  missing patterns:   ", x$missing_patterns, "\n",
     sep = ""
   )
