@@ -1,8 +1,7 @@
 # Little's missing completely at random (MCAR) test
 
 **\[stable\]** `mcar()` performs Little's test of whether missing data
-are missing completely at random (MCAR). It prints one plain-English
-verdict:
+are missing completely at random (MCAR). It prints one verdict:
 
 - "Evidence the data are not MCAR": the recorded values differ between
   rows with and without missing values.
@@ -43,7 +42,7 @@ An object of class `missr_mcar`, a list with:
 
 - verdict:
 
-  The plain-English verdict.
+  The verdict.
 
 - statistic:
 

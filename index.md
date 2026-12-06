@@ -1,6 +1,6 @@
 # missr
 
-missr tests how your data went missing, and tells you in plain English:
+missr tests how your data went missing:
 
 - [`missr()`](https://noahhellen.github.io/missr/reference/missr.md):
   one call that runs the tests below and reports whether the data are

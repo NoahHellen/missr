@@ -5,7 +5,7 @@
 `missr()` is the one-call entry point to the package. It runs
 [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md) and
 [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) on the
-same data and combines them into a single plain-English verdict:
+same data and combines them into a single verdict:
 
 - "Consistent with MCAR": no evidence against MCAR and no evidence of
   MNAR.
@@ -60,7 +60,7 @@ An object of class `missr_result`, a list with:
 
 - verdict:
 
-  The plain-English verdict.
+  The verdict.
 
 - mechanism:
 

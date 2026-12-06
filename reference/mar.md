@@ -5,8 +5,8 @@
 `mar()` and
 [`mnar()`](https://noahhellen.github.io/missr/reference/mnar.md) run the
 same tests and give the same answer. Use whichever name matches the
-question you are asking. The result is one plain-English verdict for the
-whole data frame:
+question you are asking. The result is one verdict for the whole data
+frame:
 
 - "Evidence of MNAR in `x`": whether a value of `x` is missing appears
   to depend on the missing value itself.
@@ -71,7 +71,7 @@ An object of class `missr_mar`, a list with:
 
 - verdict:
 
-  The plain-English verdict.
+  The verdict.
 
 - overall:
 

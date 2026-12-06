@@ -2,6 +2,8 @@
 
 ## missr 2.1.0
 
+CRAN release: 2026-12-05
+
 ### New features
 
 - New

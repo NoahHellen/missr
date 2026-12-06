@@ -1,8 +1,8 @@
 # missr: Test Missing Data Mechanisms (MCAR, MAR, MNAR)
 
 Test whether missing data are missing completely at random (MCAR),
-missing at random (MAR), or missing not at random (MNAR), with
-plain-English verdicts. MCAR is tested with Little's test (Little 1988)
+missing at random (MAR), or missing not at random (MNAR). MCAR is tested
+with Little's test (Little 1988)
 [doi:10.1080/01621459.1988.10478722](https://doi.org/10.1080/01621459.1988.10478722)
 . MAR and MNAR cannot be told apart from the data alone, so the MAR
 tests rest on stated assumptions: a logistic missingness model for the

@@ -48,7 +48,7 @@ An object of class `missr_mar`, a list with:
 
 - verdict:
 
-  The plain-English verdict.
+  The verdict.
 
 - overall:
 
