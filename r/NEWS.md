@@ -3,8 +3,8 @@
 missr now only names a mechanism when it is confident. Otherwise it says it
 can't tell, and what would help. Testing on real datasets and 2,500
 simulated ones showed that 2.1.0 often gave wrong answers with confidence:
-on the simulated data it was wrong 1,286 times without an instrument and
-939 times with one. 2.2.0 is wrong on fewer than 1%.
+on the simulated data it was wrong 1,394 times without an instrument and
+976 times with one. 2.2.0 was wrong 11 and 16 times.
 
 ## Breaking changes
 
