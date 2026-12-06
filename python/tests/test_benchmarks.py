@@ -1,25 +1,39 @@
 """The functions must get the shipped benchmark datasets right.
 
 Each benchmark is real data with values removed by a known rule, so the true
-mechanism is certain. A correct test at alpha = 0.05 still wrongly flags about
-1 in 20 datasets where the null hypothesis is true, so the rules allow that.
+mechanism is certain. missr only names a mechanism when it is confident, so
+the rules are: confident answers must (almost) never be wrong, and with an
+instrument most benchmarks must get a confident answer. A correct test at
+alpha = 0.01 still wrongly rejects about 1 in 100 datasets where the null
+hypothesis is true, so the rules allow one wrong answer.
 """
 
 import warnings
 
-import pytest
-
 from missr import mar, mcar, missr
 
 
-def flagged_mnar(d, instrument=None):
-    return mar(d, instrument=instrument).result == "evidence_of_mnar"
+def mar_results(b, with_instrument):
+    return [
+        mar(d, instrument=inst if with_instrument else None).result
+        for d, inst in zip(b["data"], b["instrument"])
+    ]
+
+
+def missr_mechanisms(b, with_instrument):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return [
+            missr(d, instrument=inst if with_instrument else None).mechanism
+            for d, inst in zip(b["data"], b["instrument"])
+        ]
 
 
 def flagged_not_mcar(d):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return mcar(d).p_value < 0.05
+        res = mcar(d)
+    return res.p_value < res.alpha
 
 
 def test_twenty_of_each_mechanism(benchmarks):
@@ -36,21 +50,49 @@ def test_each_benchmark_names_a_valid_instrument(benchmarks):
         assert set(inst.values()) <= complete
 
 
-@pytest.mark.parametrize("with_instrument", [True, False])
-def test_mar_flags_at_most_2_of_40_null_benchmarks(benchmarks, with_instrument):
-    null = benchmarks[benchmarks["mechanism"] != "MNAR"]
-    flagged = [
+def test_missr_with_instruments_is_almost_never_confidently_wrong(benchmarks):
+    got = missr_mechanisms(benchmarks, with_instrument=True)
+    wrong = [
         i
-        for i, d, inst in zip(null["id"], null["data"], null["instrument"])
-        if flagged_mnar(d, inst if with_instrument else None)
+        for i, m, truth in zip(benchmarks["id"], got, benchmarks["mechanism"])
+        if m is not None and m != truth
     ]
-    assert len(flagged) <= 2, flagged
+    assert len(wrong) <= 1, wrong
 
 
-def test_mar_with_instruments_flags_every_mnar_benchmark(benchmarks):
-    sets = benchmarks[benchmarks["mechanism"] == "MNAR"]
-    missed = [i for i, d, inst in zip(sets["id"], sets["data"], sets["instrument"]) if not flagged_mnar(d, inst)]
-    assert missed == []
+def test_missr_with_instruments_gives_most_a_confident_answer(benchmarks):
+    # Reported in the docs. The rest say they can't tell: their instrument
+    # test has too little power to rule MNAR out.
+    got = missr_mechanisms(benchmarks, with_instrument=True)
+    right = {"MCAR": 0, "MAR": 0, "MNAR": 0}
+    for m, truth in zip(got, benchmarks["mechanism"]):
+        if m == truth:
+            right[truth] += 1
+    assert right["MNAR"] >= 16
+    assert right["MAR"] >= 9
+    assert right["MCAR"] >= 9
+
+
+def test_missr_without_instruments_never_names_a_mechanism(benchmarks):
+    # Telling MAR from MNAR, and confirming MCAR, needs an instrument.
+    assert all(m is None for m in missr_mechanisms(benchmarks, with_instrument=False))
+
+
+def test_mar_with_instruments_finds_mnar_only_where_it_is(benchmarks):
+    got = mar_results(benchmarks, with_instrument=True)
+    truth = list(benchmarks["mechanism"])
+    ids = list(benchmarks["id"])
+    wrong = [i for i, r, t in zip(ids, got, truth) if r == "evidence_of_mnar" and t != "MNAR"]
+    assert len(wrong) <= 1, wrong
+    assert sum(r == "evidence_of_mnar" and t == "MNAR" for r, t in zip(got, truth)) >= 16
+    # Ruling MNAR out on an MNAR benchmark would be a wrong confident answer.
+    assert not [i for i, r, t in zip(ids, got, truth) if r == "mnar_ruled_out" and t == "MNAR"]
+
+
+def test_mar_without_instruments_never_claims_mnar(benchmarks):
+    # The score test alone only raises "MNAR or MAR".
+    got = mar_results(benchmarks, with_instrument=False)
+    assert not any(r in ("evidence_of_mnar", "mnar_ruled_out") for r in got)
 
 
 def test_mcar_flags_at_most_1_of_20_mcar_benchmarks(benchmarks):
@@ -65,23 +107,19 @@ def test_mcar_flags_every_mar_and_mnar_benchmark(benchmarks):
 
 
 def test_examples_come_out_as_labelled(data):
+    def mnar_found(d, instrument=None):
+        return mar(d, instrument=instrument).result == "evidence_of_mnar"
+
+    # MCAR examples
     assert not flagged_not_mcar(data["pollutionlevels"])
-    assert not flagged_mnar(data["pollutionlevels"])
-    assert not flagged_mnar(data["animalhealth"])
-    assert flagged_not_mcar(data["healthcheck"])
-    assert not flagged_mnar(data["healthcheck"])
+    assert not mnar_found(data["pollutionlevels"])
+    assert not mnar_found(data["animalhealth"])
+    # MAR example: Little's test alone misses it at alpha = 0.01, but its gaps
+    # follow a recorded column, so missr() says it is not MCAR.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert missr(data["healthcheck"]).verdict.startswith("Not MCAR")
+    assert not mnar_found(data["healthcheck"])
+    # MNAR example
     assert flagged_not_mcar(data["companydata"])
-    assert flagged_mnar(data["companydata"], {"employees": "employees_last_year"})
-
-
-def test_missr_with_instruments(benchmarks):
-    def mechanisms(b):
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            return [missr(d, instrument=inst).mechanism for d, inst in zip(b["data"], b["instrument"])]
-
-    null = benchmarks[benchmarks["mechanism"] != "MNAR"]
-    wrong = sum(m != truth for m, truth in zip(mechanisms(null), null["mechanism"]))
-    assert wrong <= 3
-    mnar_sets = benchmarks[benchmarks["mechanism"] == "MNAR"]
-    assert all(m == "MNAR" for m in mechanisms(mnar_sets))
+    assert mnar_found(data["companydata"], {"employees": "employees_last_year"})

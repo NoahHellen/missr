@@ -18,7 +18,7 @@
 #'
 #' @examples
 #' mnar(companydata, instrument = c(employees = "employees_last_year"))
-mnar <- function(data, instrument = NULL, alpha = 0.05, verbose = FALSE) {
+mnar <- function(data, instrument = NULL, alpha = 0.01, verbose = FALSE) {
   check_verbose(verbose)
   res <- run_mar_tests(data, instrument = instrument, alpha = alpha)
   new_missr_mar(res, verbose)

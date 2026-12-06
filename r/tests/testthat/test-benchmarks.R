@@ -2,18 +2,29 @@
 # Each benchmark is real data from R with values removed by a known rule,
 # so the true mechanism is certain (see ?missr_benchmarks).
 #
-# A correct test at alpha = 0.05 still wrongly flags about 1 in 20 datasets
-# where the null hypothesis is true, so the rules allow that much.
+# missr only names a mechanism when it is confident, so the rules are:
+# confident answers must (almost) never be wrong, and with an instrument
+# most benchmarks must get a confident answer. A correct test at
+# alpha = 0.01 still wrongly rejects about 1 in 100 datasets where the null
+# hypothesis is true, so the rules allow one wrong answer.
 
-flagged_mnar <- function(d, instrument = NULL) {
-  mar(d, instrument = instrument)$overall$result == "evidence_of_mnar"
-}
-flag_all <- function(b, with_instrument) {
+mar_results <- function(b, with_instrument) {
   unlist(Map(function(d, inst) {
-    flagged_mnar(d, if (with_instrument) inst)
+    mar(d, instrument = if (with_instrument) inst)$overall$result
   }, b$data, b$instrument))
 }
-flagged_not_mcar <- function(d) suppressWarnings(mcar(d))$p_value < 0.05
+missr_mechanisms <- function(b, with_instrument) {
+  unlist(Map(function(d, inst) {
+    suppressWarnings(missr(d, instrument = if (with_instrument) inst))$mechanism
+  }, b$data, b$instrument))
+}
+flagged_not_mcar <- function(d) {
+  res <- suppressWarnings(mcar(d))
+  res$p_value < res$alpha
+}
+wrong_label <- function(b, wrong) {
+  paste("Wrong confident answers:", paste(b$id[wrong], collapse = ", "))
+}
 
 test_that("missr_benchmarks has 20 datasets of each mechanism", {
   expect_equal(nrow(missr_benchmarks), 60)
@@ -32,37 +43,51 @@ test_that("each benchmark names a valid instrument", {
   expect_true(all(ok))
 })
 
-test_that("with instruments, mar() flags at most 2 of 40 MCAR/MAR benchmarks", {
+test_that("with instruments, missr() is almost never confidently wrong", {
   testthat::skip_on_cran()
-  null <- missr_benchmarks[missr_benchmarks$mechanism != "MNAR", ]
-  flagged <- flag_all(null, with_instrument = TRUE)
-  expect_lte(sum(flagged), 2, label = paste(
-    "MCAR/MAR benchmarks flagged as MNAR:",
-    paste(null$id[flagged], collapse = ", ")
-  ))
+  b <- missr_benchmarks
+  got <- missr_mechanisms(b, with_instrument = TRUE)
+  wrong <- !is.na(got) & got != b$mechanism
+  expect_lte(sum(wrong), 1, label = wrong_label(b, wrong))
 })
 
-test_that("with instruments, mar() flags every MNAR benchmark", {
+test_that("with instruments, missr() gives most benchmarks a confident answer", {
+  # Reported in the docs. The rest say they can't tell: their instrument
+  # test has too little power to rule MNAR out.
   testthat::skip_on_cran()
-  mnar_sets <- missr_benchmarks[missr_benchmarks$mechanism == "MNAR", ]
-  flagged <- flag_all(mnar_sets, with_instrument = TRUE)
-  expect_true(all(flagged), label = paste(
-    "MNAR benchmarks missed:",
-    paste(mnar_sets$id[!flagged], collapse = ", ")
-  ))
+  b <- missr_benchmarks
+  got <- missr_mechanisms(b, with_instrument = TRUE)
+  right <- !is.na(got) & got == b$mechanism
+  expect_gte(sum(right[b$mechanism == "MNAR"]), 16)
+  expect_gte(sum(right[b$mechanism == "MAR"]), 9)
+  expect_gte(sum(right[b$mechanism == "MCAR"]), 9)
 })
 
-test_that("without instruments, mar() still flags at most 2 of 40 MCAR/MAR", {
-  # Without an instrument the check misses some MNAR (about half in these
-  # benchmarks), which is reported in the docs rather than gated. False
-  # alarms must stay rare either way.
+test_that("without instruments, missr() never names a mechanism", {
+  # Telling MAR from MNAR, and confirming MCAR, needs an instrument.
   testthat::skip_on_cran()
-  null <- missr_benchmarks[missr_benchmarks$mechanism != "MNAR", ]
-  flagged <- flag_all(null, with_instrument = FALSE)
-  expect_lte(sum(flagged), 2, label = paste(
-    "MCAR/MAR benchmarks flagged as MNAR:",
-    paste(null$id[flagged], collapse = ", ")
-  ))
+  got <- missr_mechanisms(missr_benchmarks, with_instrument = FALSE)
+  expect_true(all(is.na(got)))
+})
+
+test_that("with instruments, mar() finds MNAR only where it is", {
+  testthat::skip_on_cran()
+  b <- missr_benchmarks
+  got <- mar_results(b, with_instrument = TRUE)
+  mnar_found <- got == "evidence_of_mnar"
+  wrong <- mnar_found & b$mechanism != "MNAR"
+  expect_lte(sum(wrong), 1, label = wrong_label(b, wrong))
+  expect_gte(sum(mnar_found & b$mechanism == "MNAR"), 16)
+  # Ruling MNAR out on an MNAR benchmark would be a wrong confident answer.
+  wrong <- got == "mnar_ruled_out" & b$mechanism == "MNAR"
+  expect_false(any(wrong), label = wrong_label(b, wrong))
+})
+
+test_that("without instruments, mar() never claims MNAR", {
+  # The score test alone only raises "MNAR or MAR".
+  testthat::skip_on_cran()
+  got <- mar_results(missr_benchmarks, with_instrument = FALSE)
+  expect_false(any(got %in% c("evidence_of_mnar", "mnar_ruled_out")))
 })
 
 test_that("mcar() flags at most 1 of the 20 MCAR benchmarks", {
@@ -87,46 +112,21 @@ test_that("mcar() flags every MAR and MNAR benchmark", {
 
 test_that("the example datasets come out as labelled", {
   testthat::skip_on_cran()
+  mnar_found <- function(d, instrument = NULL) {
+    mar(d, instrument = instrument)$overall$result == "evidence_of_mnar"
+  }
   # MCAR examples
   expect_false(flagged_not_mcar(pollutionlevels))
-  expect_false(flagged_mnar(pollutionlevels))
-  expect_false(flagged_mnar(animalhealth))
-  # MAR example
-  expect_true(flagged_not_mcar(healthcheck))
-  expect_false(flagged_mnar(healthcheck))
+  expect_false(mnar_found(pollutionlevels))
+  expect_false(mnar_found(animalhealth))
+  # MAR example: Little's test alone misses it at alpha = 0.01, but its
+  # gaps follow a recorded column, so missr() says it is not MCAR.
+  expect_match(suppressWarnings(missr(healthcheck))$verdict, "^Not MCAR")
+  expect_false(mnar_found(healthcheck))
   # MNAR example
   expect_true(flagged_not_mcar(companydata))
-  expect_true(flagged_mnar(
+  expect_true(mnar_found(
     companydata,
     instrument = c(employees = "employees_last_year")
-  ))
-})
-
-# missr() combines mcar() and mar(), so a dataset can be misclassified by
-# either test. With instruments, the tolerances above allow at most
-# 1 (mcar) + 2 (mar) = 3 wrong answers on the 40 MCAR/MAR benchmarks.
-missr_mechanisms <- function(b, with_instrument) {
-  unlist(Map(function(d, inst) {
-    suppressWarnings(missr(d, instrument = if (with_instrument) inst))$mechanism
-  }, b$data, b$instrument))
-}
-
-test_that("with instruments, missr() gets at most 3 of 40 MCAR/MAR wrong", {
-  testthat::skip_on_cran()
-  null <- missr_benchmarks[missr_benchmarks$mechanism != "MNAR", ]
-  wrong <- missr_mechanisms(null, with_instrument = TRUE) != null$mechanism
-  expect_lte(sum(wrong), 3, label = paste(
-    "MCAR/MAR benchmarks misclassified by missr():",
-    paste(null$id[wrong], collapse = ", ")
-  ))
-})
-
-test_that("with instruments, missr() labels every MNAR benchmark MNAR", {
-  testthat::skip_on_cran()
-  mnar_sets <- missr_benchmarks[missr_benchmarks$mechanism == "MNAR", ]
-  got <- missr_mechanisms(mnar_sets, with_instrument = TRUE)
-  expect_true(all(got == "MNAR"), label = paste(
-    "MNAR benchmarks missed by missr():",
-    paste(mnar_sets$id[got != "MNAR"], collapse = ", ")
   ))
 })

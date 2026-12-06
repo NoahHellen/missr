@@ -32,7 +32,8 @@ def test_text_columns_are_categories_without_warning(data, recwarn):
     assert isinstance(res, MarResult)
     # A single categorical column carries no information for the score test.
     assert res.result == "not_testable"
-    assert "numeric columns" in res.verdict
+    assert "no column could be tested" in res.verdict
+    assert "Can't be tested for MNAR" in str(res)
 
     rng = np.random.default_rng(5)
     n = 500
@@ -47,11 +48,14 @@ def test_text_columns_are_categories_without_warning(data, recwarn):
 def test_documented_structure(data):
     res = mar(data["healthcheck"])
     assert list(res.tests.columns) == [
-        "variable", "test", "instrument", "statistic", "p_value", "p_adjusted", "conclusion", "note",
+        "variable", "test", "instrument", "statistic", "p_value", "p_adjusted", "power", "conclusion", "note",
     ]
+    assert list(res.link.columns) == ["variable", "p_value", "p_adjusted"]
     assert list(res.candidates.columns) == ["variable", "candidate", "correlation"]
     assert isinstance(res.verdict, str)
-    assert res.result in {"evidence_of_mnar", "no_evidence_of_mnar", "not_testable"}
+    assert res.result in {
+        "evidence_of_mnar", "mnar_ruled_out", "mnar_or_mar", "no_evidence_of_mnar", "not_testable",
+    }
 
 
 def test_bad_instrument_input_gives_clear_errors(data):
@@ -96,8 +100,8 @@ def test_no_fully_recorded_columns_is_not_testable():
     assert res.tests["p_value"].isna().all()
     assert (res.tests["conclusion"] == "Not testable").all()
     assert res.result == "not_testable"
-    assert res.verdict.startswith("Could not test")
-    assert "no fully recorded columns" in res.verdict
+    assert res.verdict.startswith("Can't tell")
+    assert "no fully recorded columns" in str(res)
 
 
 def test_factor_with_more_than_two_levels_is_not_score_tested():
@@ -125,7 +129,8 @@ def test_weak_instrument_gets_a_note():
     d.loc[rng.choice(n, 80, replace=False), "y"] = np.nan
     res = mar(d, instrument={"y": "w"})
     inst = res.tests[res.tests["test"] == "instrument"]
-    assert "Weak instrument" in inst["note"].iloc[0]
+    # Weak and too little data: the power note says both.
+    assert "too weak an instrument" in inst["note"].iloc[0]
 
 
 def test_candidates_are_suggested_but_never_used(data):
@@ -134,9 +139,10 @@ def test_candidates_are_suggested_but_never_used(data):
     assert res.tests["instrument"].isna().all()
     assert "employees_last_year" in set(res.candidates["candidate"])
     out = str(res)
-    assert "much more reliable with an instrument" in out
+    assert "What would help" in out
+    assert "fully recorded column that is linked" in out
     assert 'Try: mar(data, instrument={"employees": "employees_last_year"})' in out
-    assert "No candidate for `product_rating`" in out
+    assert "No candidate in your data for `product_rating`" in out
 
 
 def test_instrument_is_left_out_of_score_model(data):
@@ -157,10 +163,10 @@ def test_verbose_only_changes_printing(data):
     assert "Null hypothesis" in quiet.summary(verbose=True)
 
 
-def test_verdicts_never_say_evidence_of_mar(data):
+def test_without_an_instrument_mar_says_it_cant_tell(data):
     res = mar(data["pollutionlevels"])
-    assert res.verdict.startswith("No evidence of MNAR")
-    assert "does not prove MAR" in res.verdict
+    assert res.result == "no_evidence_of_mnar"
+    assert res.verdict.startswith("Can't tell whether the data are MAR or MNAR")
     assert "evidence of MAR" not in res.verdict
 
 
@@ -168,9 +174,10 @@ def test_companydata_is_mnar_driven_by_employees(data):
     res = mnar(data["companydata"], instrument=INST)
     assert res.result == "evidence_of_mnar"
     assert res.driven_by == ["employees"]
-    assert res.verdict.startswith("Evidence of MNAR in `employees`")
+    assert res.verdict.startswith("MNAR in `employees` (confident)")
     emp = res.tests[res.tests["variable"] == "employees"]
-    assert (emp["p_adjusted"] < 0.05).all()
+    assert (emp["p_adjusted"] < 0.01).all()
+    assert list(emp["conclusion"]) == ["Evidence of MNAR", "Evidence of MNAR"]
 
 
 def test_healthcheck_is_not_flagged(data):
@@ -194,10 +201,11 @@ def test_detects_strong_mnar_in_simulated_data():
     assert mnar(d, instrument={"y": "w"}).result == "evidence_of_mnar"
 
 
-def test_does_not_flag_mar_in_simulated_data():
+def test_rules_mnar_out_on_mar_data_with_a_strong_instrument():
     d = simulate_with_instrument(2002, mnar=False)
-    assert mnar(d, instrument={"y": "w"}).result == "no_evidence_of_mnar"
-    assert mnar(d).result == "no_evidence_of_mnar"
+    assert mnar(d, instrument={"y": "w"}).result == "mnar_ruled_out"
+    # Without the instrument it can't rule MNAR out.
+    assert mnar(d).result not in ("evidence_of_mnar", "mnar_ruled_out")
 
 
 def test_accepts_nullable_and_categorical_dtypes():
@@ -216,5 +224,139 @@ def test_accepts_nullable_and_categorical_dtypes():
     d["k"] = d["k"].astype("Int64")
     d.loc[60:69, "k"] = pd.NA
     res = mar(d)
-    assert res.result in {"no_evidence_of_mnar", "evidence_of_mnar"}
+    assert res.result in {"no_evidence_of_mnar", "mnar_or_mar"}
     assert list(res.tests["variable"]) == ["k", "y"]
+
+
+def bending_mar_data():
+    # MAR: y is missing whenever x < 8 (a step, not a logistic curve).
+    rng = np.random.default_rng(1)
+    n = 600
+    x = rng.uniform(0, 20, n)
+    y = x + rng.normal(size=n)
+    z = rng.normal(size=n)
+    y[(x < 8) | (rng.uniform(size=n) < 0.3)] = np.nan
+    return pd.DataFrame({"x": x, "z": z, "y": y})
+
+
+def test_score_rejection_is_mnar_or_mar_when_missingness_bends():
+    res = mar(bending_mar_data())
+    assert res.result == "mnar_or_mar"
+    assert res.driven_by == ["y"]
+    assert list(res.tests["conclusion"]) == ["MNAR or MAR"]
+    assert "bends" in res.tests["note"].iloc[0]
+    assert res.verdict.startswith("Can't tell whether the data are MAR or MNAR")
+    assert "`y` follow the recorded columns in a curved way" in res.verdict
+    assert 'instrument={"y": "x"}' in str(res)
+
+
+def test_quasi_separation_is_reported_as_separation():
+    # v is never missing when yr == 2.
+    rng = np.random.default_rng(2)
+    n = 300
+    yr = np.repeat([1.0, 2.0], n // 2)
+    w = rng.normal(size=n)
+    v = w + rng.normal(size=n)
+    v[(yr == 1) & (rng.uniform(size=n) < 0.4)] = np.nan
+    res = mar(pd.DataFrame({"yr": yr, "w": w, "v": v}))
+    assert "separate missing from recorded rows" in res.tests["note"].iloc[0]
+
+
+def test_instrument_tip_names_a_column_the_verdict_is_about_first():
+    from types import SimpleNamespace
+
+    from missr._format import NOTE_UNCONFIRMED, next_steps
+
+    x = SimpleNamespace(
+        result="mnar_or_mar",
+        driven_by=["b"],
+        tests=pd.DataFrame(
+            {
+                "variable": ["a", "b"],
+                "test": ["score", "score"],
+                "instrument": [None, None],
+                "p_value": [0.5, 0.001],
+                "conclusion": ["No evidence of MNAR", "MNAR or MAR"],
+                "note": [None, NOTE_UNCONFIRMED],
+            }
+        ),
+        candidates=pd.DataFrame(
+            {"variable": ["a", "b"], "candidate": ["ca", "cb"], "correlation": [0.5, 0.5]}
+        ),
+    )
+    steps = next_steps(x)
+    assert steps[2].startswith("- An instrument for `b` and `a`")
+    assert any('{"b": "cb"}' in line for line in steps)
+
+
+def logistic(z):
+    return 1 / (1 + np.exp(-z))
+
+
+def test_score_rejection_alone_is_not_confident_evidence():
+    # MNAR with a weak instrument: the score test rejects, the instrument test
+    # neither confirms it nor has the power to rule it out.
+    rng = np.random.default_rng(39)
+    n = 500
+    x, w = rng.normal(size=n), rng.normal(size=n)
+    y = x + 0.5 * w + rng.normal(size=n)
+    ys = (y - y.mean()) / y.std(ddof=1)
+    y[rng.uniform(size=n) < logistic(-1 + ys)] = np.nan
+    res = mar(pd.DataFrame({"x": x, "w": w, "y": y}), instrument={"y": "w"})
+    assert res.result == "mnar_or_mar"
+    score = res.tests[res.tests["test"] == "score"]
+    assert score["conclusion"].iloc[0] == "MNAR or MAR"
+    assert "false alarms" in score["note"].iloc[0]
+    assert "signs of MNAR in `y`" in res.verdict
+    assert "More rows" in str(res)
+
+
+def test_instrument_test_catches_values_missing_at_both_extremes():
+    rng = np.random.default_rng(7)
+    n = 3000
+    x, w = rng.normal(size=n), rng.normal(size=n)
+    y = x + w + rng.normal(size=n)
+    ys = (y - y.mean()) / y.std(ddof=1)
+    y[rng.uniform(size=n) < logistic(-2 + 1.2 * ys**2)] = np.nan
+    res = mar(pd.DataFrame({"x": x, "w": w, "y": y}), instrument={"y": "w"})
+    assert res.result == "evidence_of_mnar"
+
+
+def test_strong_instrument_with_plenty_of_data_rules_mnar_out():
+    from missr._format import next_steps
+
+    rng = np.random.default_rng(8)
+    n = 3000
+    x, w = rng.normal(size=n), rng.normal(size=n)
+    y = x + 2 * w + rng.normal(scale=0.5, size=n)
+    y[rng.uniform(size=n) < logistic(-1 + x)] = np.nan  # MAR: depends on x only
+    res = mar(pd.DataFrame({"x": x, "w": w, "y": y}), instrument={"y": "w"})
+    inst = res.tests[res.tests["test"] == "instrument"]
+    assert inst["power"].iloc[0] >= 0.8
+    assert inst["conclusion"].iloc[0] == "MNAR ruled out"
+    assert res.result == "mnar_ruled_out"
+    assert res.verdict.startswith("Not MNAR (confident)")
+    assert next_steps(res) == []
+
+
+def test_instrument_test_with_too_little_power_cant_rule_mnar_out():
+    rng = np.random.default_rng(9)
+    n = 200
+    x, w = rng.normal(size=n), rng.normal(size=n)
+    y = x + 0.3 * w + rng.normal(size=n)
+    y[rng.uniform(size=n) < logistic(-1 + x)] = np.nan
+    res = mar(pd.DataFrame({"x": x, "w": w, "y": y}), instrument={"y": "w"})
+    inst = res.tests[res.tests["test"] == "instrument"]
+    assert inst["power"].iloc[0] < 0.8
+    assert inst["conclusion"].iloc[0] == "No evidence of MNAR"
+    assert "too little data" in inst["note"].iloc[0]
+    assert "More rows" in str(res)
+
+
+def test_link_check_finds_gaps_at_both_extremes_of_a_recorded_column():
+    rng = np.random.default_rng(10)
+    n = 1000
+    x, y = rng.normal(size=n), rng.normal(size=n)
+    y[np.abs(x) > 1.2] = np.nan
+    res = mar(pd.DataFrame({"x": x, "y": y}))
+    assert res.link["p_adjusted"].iloc[0] < 0.001

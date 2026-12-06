@@ -5,30 +5,26 @@
 #'
 #' `mar()` and [mnar()] run the same tests and give the same answer. Use
 #' whichever name matches the question you are asking. The result is one
-#' verdict for the whole data frame:
+#' verdict for the whole data frame. missr only states an answer when it is
+#' confident; otherwise it says it can't tell and what would help:
 #'
-#' * "Evidence of MNAR in `x`": whether a value of `x` is missing appears
-#'   to depend on the missing value itself.
-#' * "No evidence of MNAR: the data are consistent with MAR". This does
-#'   not prove MAR; it means the tests found no problem.
-#' * "Could not test": with the reason.
+#' * "MNAR in `x` (confident)": an instrument test found that whether a
+#'   value of `x` is missing depends on the missing value itself.
+#' * "Not MNAR (confident)": every column with gaps had an instrument test
+#'   with enough data to find MNAR, and none did.
+#' * "Can't tell whether the data are MAR or MNAR": with the reason, and what
+#'   would help (usually an instrument, sometimes more rows).
 #'
 #' Set `verbose = TRUE` to also see the statistics, hypotheses and
 #' assumptions.
 #'
-#' **Name an instrument if you can.** Without one, `mar()` can miss MNAR: in
-#' missr's own benchmarks ([missr_benchmarks]) it caught about half of the
-#' clearly MNAR datasets on its own, and all of them with an instrument. An
-#' instrument is a fully recorded column that is linked to the column with
-#' gaps but does not itself affect whether values go missing, such as the
-#' same measurement taken earlier or from another source. If your data has
-#' none, consider adding one. False alarms stay rare either way.
-#'
-#' **Small datasets.** The tests rely on large-sample approximations. In
-#' missr's release checks with around 500 rows and many columns, the
-#' false-alarm rate came out slightly above `alpha` (up to about 7.8% at
-#' `alpha = 0.05`), and the catch rate for clear MNAR with an instrument
-#' slightly below 95%. With fewer rows, treat borderline p-values with care.
+#' **Without an instrument, `mar()` can't give a confident answer.** On data
+#' from outside the package, the score test alone said MNAR about as often
+#' on MAR data as on MNAR data, so its findings are reported as signs to
+#' follow up, never as an answer. An instrument is a fully recorded column
+#' that is linked to the column with gaps but doesn't itself affect whether
+#' values go missing, such as the same measurement taken earlier or from
+#' another source. If your data has none, consider adding one.
 #'
 #' @details
 #' **Why MAR needs an assumption to test.** Data are MAR when whether a value
@@ -70,8 +66,24 @@
 #' **One verdict for the data frame.** The tests run once per column with
 #' gaps, using only fully recorded columns as covariates. This is slightly
 #' stricter than Rubin's definition of MAR. All p-values are Holm-adjusted
-#' together, and if any adjusted p-value is below `alpha` the verdict is
-#' "Evidence of MNAR".
+#' together.
+#'
+#' **When missingness bends.** The score test assumes that the chance a value
+#' is missing follows a straight line (on the logistic scale) in the fully
+#' recorded columns. If it bends instead, e.g. values are missing only below
+#' some age, the score test can mistake the bend for MNAR. So each score test
+#' is paired with a check that compares the straight-line model with a spline
+#' model (likelihood ratio test at level `alpha`), and the note says when
+#' that is why the result is unclear.
+#'
+#' **When MNAR is ruled out.** An instrument test that finds nothing rules
+#' MNAR out only if it had enough data to find it: a power of at least 80% to
+#' detect MNAR where the odds of a value going missing double for each
+#' standard deviation of the value, whether missingness rises with the value
+#' or at both extremes. The instrument enters the test as a straight line and
+#' a square, so it can catch both. Power depends on the number of rows, the
+#' share missing, and how much the instrument explains about the column
+#' beyond the other columns.
 #'
 #' Columns with gaps that are factors with more than two levels cannot be
 #' score-tested and are reported as "Not testable".
@@ -81,20 +93,31 @@
 #'   gaps with a fully recorded numeric column to use as its instrument, e.g.
 #'   `c(employees = "employees_last_year")`. If `NULL` (the default) only the
 #'   score test runs, and possible instruments are suggested.
-#' @param alpha Significance level, default `0.05`.
+#' @param alpha Significance level, default `0.01`. missr only gives a
+#'   confident answer when a test passes this level.
 #' @param verbose If `TRUE`, print the statistics, hypotheses and assumptions
 #'   as well as the verdict. Only affects printing: the returned object always
 #'   holds every number.
 #'
 #' @return An object of class `missr_mar`, a list with:
 #' \item{verdict}{The verdict.}
-#' \item{overall}{A one-row [tibble::tibble()] with `result`
-#'   (`"evidence_of_mnar"`, `"no_evidence_of_mnar"` or `"not_testable"`) and
-#'   `driven_by` (the columns with evidence of MNAR).}
+#' \item{overall}{A one-row [tibble::tibble()] with `result` and
+#'   `driven_by`. `result` is `"evidence_of_mnar"` (an instrument test found
+#'   MNAR), `"mnar_ruled_out"` (instrument tests ruled MNAR out for every
+#'   column with gaps), `"mnar_or_mar"` (a score test found signs of MNAR
+#'   that are not confirmed), `"no_evidence_of_mnar"` (nothing found, but
+#'   MNAR not ruled out) or `"not_testable"`. `driven_by` lists the columns
+#'   with evidence of MNAR, or for `"mnar_or_mar"` the columns where it is
+#'   unclear.}
 #' \item{tests}{A [tibble::tibble()] with one row per test: `variable`,
 #'   `test` (`"score"` or `"instrument"`), `instrument`, `statistic` (z for
 #'   the score test, likelihood ratio for the instrument test), `p_value`,
-#'   `p_adjusted` (Holm), `conclusion` and `note`.}
+#'   `p_adjusted` (Holm), `power` (instrument test only), `conclusion` and
+#'   `note`.}
+#' \item{link}{A [tibble::tibble()] with one row per column with gaps:
+#'   `variable`, `p_value` and `p_adjusted` (Holm) of a check of whether its
+#'   gaps follow any fully recorded column, in a straight line or a curve.
+#'   [missr()] uses it to tell MCAR from MAR.}
 #' \item{candidates}{A [tibble::tibble()] of suggested instruments that were
 #'   not used.}
 #' \item{alpha, instrument, verbose}{The arguments used.}
@@ -125,7 +148,7 @@
 #' res
 #' print(res, verbose = TRUE)
 #' res$tests
-mar <- function(data, instrument = NULL, alpha = 0.05, verbose = FALSE) {
+mar <- function(data, instrument = NULL, alpha = 0.01, verbose = FALSE) {
   check_verbose(verbose)
   res <- run_mar_tests(data, instrument = instrument, alpha = alpha)
   new_missr_mar(res, verbose)

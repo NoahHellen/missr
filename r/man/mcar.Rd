@@ -4,12 +4,13 @@
 \alias{mcar}
 \title{Little's missing completely at random (MCAR) test}
 \usage{
-mcar(data, alpha = 0.05, verbose = FALSE, debug = FALSE)
+mcar(data, alpha = 0.01, verbose = FALSE, debug = FALSE)
 }
 \arguments{
 \item{data}{A data frame.}
 
-\item{alpha}{Significance level, default \code{0.05}.}
+\item{alpha}{Significance level, default \code{0.01}. missr only gives a
+confident answer when a test passes this level.}
 
 \item{verbose}{If \code{TRUE}, print the statistics as well as the verdict.
 Only affects printing: the returned object always holds every number.}
@@ -22,6 +23,9 @@ An object of class \code{missr_mcar}, a list with:
 \item{statistic}{The d^2 statistic}
 \item{degrees_freedom}{Degrees of freedom of chi-squared distribution}
 \item{p_value}{P-value of the test}
+\item{power}{The test's chance of detecting a medium difference (half a
+standard deviation) between rows with and without gaps. Below 0.8,
+there is not enough data to call the gaps random.}
 \item{missing_patterns}{Number of missing patterns}
 \item{alpha, verbose}{The arguments used.}
 }
@@ -30,9 +34,14 @@ An object of class \code{missr_mcar}, a list with:
 \code{mcar()} performs Little's test of whether missing data are missing
 completely at random (MCAR). It prints one verdict:
 \itemize{
-\item "Evidence the data are not MCAR": the recorded values differ between
-rows with and without missing values.
-\item "No evidence against MCAR". This does not prove MCAR.
+\item "Not MCAR": the recorded values differ between rows with and without
+missing values.
+\item "Not enough data to tell": no difference found, but the test had less
+than an 80\% chance of finding a difference of half a standard deviation.
+\item "The gaps look random (MCAR), but this isn't certain": no difference
+found with enough data. Little's test only compares averages, so it
+misses values going missing at both extremes; \code{\link[=missr]{missr()}} with an
+instrument can check for that.
 }
 
 Set \code{verbose = TRUE} to also see the statistics. The null hypothesis is
@@ -40,6 +49,9 @@ that the data are MCAR.
 }
 \details{
 This function reproduces the d^2 statistic in equation (5) from [1].
+Columns with only one recorded value are left out (with a warning): they
+cannot show a difference in means and would make the covariance matrix
+singular. If the statistic still cannot be computed, the p-value is \code{NA}.
 This statistic is used to test for MCAR. Comments reference variables
 from \code{vignette("background")} (in brackets) to improve readability and
 traceability.

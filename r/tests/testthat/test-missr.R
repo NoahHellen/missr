@@ -22,7 +22,10 @@ test_that("missr() returns the full mcar() and mar() results", {
   expect_s3_class(res, "missr_result")
   expect_named(
     res,
-    c("verdict", "mechanism", "mcar", "mar", "alpha", "instrument", "verbose")
+    c(
+      "verdict", "mechanism", "next_steps", "mcar", "mar", "alpha",
+      "instrument", "verbose"
+    )
   )
   expect_equal(res$mcar, mcar(companydata))
   expect_equal(res$mar, mar(companydata, instrument = inst))
@@ -30,77 +33,91 @@ test_that("missr() returns the full mcar() and mar() results", {
 })
 
 test_that("missr() passes alpha on to both tests", {
-  res <- missr(pollutionlevels, alpha = 0.01)
-  expect_equal(res$alpha, 0.01)
-  expect_equal(res$mcar$alpha, 0.01)
-  expect_equal(res$mar$alpha, 0.01)
+  res <- missr(pollutionlevels, alpha = 0.05)
+  expect_equal(res$alpha, 0.05)
+  expect_equal(res$mcar$alpha, 0.05)
+  expect_equal(res$mar$alpha, 0.05)
+  expect_equal(missr(pollutionlevels)$alpha, 0.01)
 })
 
 # combine_results() on hand-made results, one per row of the answer key.
-fake_mcar <- function(p) list(p_value = p, alpha = 0.05)
-fake_mar <- function(result, untested = character(0)) {
-  tests <- tibble::tibble(
-    variable = c("x", untested),
-    conclusion = c("No evidence of MNAR", rep("Not testable", length(untested)))
+fake_mcar <- function(p, power = 0.9) list(p_value = p, power = power, alpha = 0.01)
+fake_mar <- function(result, link_p = 0.5, note = NA_character_) {
+  conclusion <- switch(result,
+    evidence_of_mnar = "Evidence of MNAR",
+    mnar_ruled_out = "MNAR ruled out",
+    mnar_or_mar = "MNAR or MAR",
+    no_evidence_of_mnar = "No evidence of MNAR",
+    not_testable = "Not testable"
   )
   list(
     overall = tibble::tibble(
       result = result,
-      driven_by = if (result == "evidence_of_mnar") "x" else NA_character_
+      driven_by = if (result %in% c("evidence_of_mnar", "mnar_or_mar")) "x" else NA_character_
     ),
-    tests = tests,
-    verdict = switch(result,
-      evidence_of_mnar = "Evidence of MNAR in `x`: whatever.",
-      no_evidence_of_mnar = "No evidence of MNAR.",
-      not_testable = "Could not test: no fully recorded columns."
-    )
+    tests = tibble::tibble(
+      variable = "x", test = "score", conclusion = conclusion, note = note
+    ),
+    link = tibble::tibble(variable = "x", p_value = link_p, p_adjusted = link_p),
+    verdict = "MNAR in `x` (confident): whatever."
   )
 }
+combine <- function(p, result, power = 0.9, link_p = 0.5, note = NA_character_) {
+  combine_results(fake_mcar(p, power), fake_mar(result, link_p, note), 0.01)
+}
 
-test_that("missr() follows the answer key", {
-  combine <- function(p, result) {
-    combine_results(fake_mcar(p), fake_mar(result), 0.05)
-  }
-  expect_equal(combine(0.5, "no_evidence_of_mnar")$mechanism, "MCAR")
-  expect_equal(combine(0.01, "no_evidence_of_mnar")$mechanism, "MAR")
-  expect_equal(combine(0.01, "evidence_of_mnar")$mechanism, "MNAR")
-  # Evidence of MNAR wins even when Little's test finds nothing.
+test_that("missr() names a mechanism only when it is confident", {
+  expect_equal(combine(0.5, "mnar_ruled_out")$mechanism, "MCAR")
+  expect_equal(combine(0.001, "mnar_ruled_out")$mechanism, "MAR")
+  # The gaps follow a recorded column: not MCAR even if Little's test agrees.
+  expect_equal(combine(0.5, "mnar_ruled_out", link_p = 0.001)$mechanism, "MAR")
+  expect_equal(combine(0.001, "evidence_of_mnar")$mechanism, "MNAR")
   expect_equal(combine(0.5, "evidence_of_mnar")$mechanism, "MNAR")
 
-  expect_match(combine(0.5, "no_evidence_of_mnar")$verdict, "^Consistent with MCAR")
-  expect_match(combine(0.01, "no_evidence_of_mnar")$verdict, "^Not MCAR, consistent with MAR")
-  expect_match(combine(0.01, "evidence_of_mnar")$verdict, "^Evidence of MNAR in `x`")
+  expect_match(combine(0.5, "mnar_ruled_out")$verdict, "^MCAR \\(confident\\)")
+  expect_match(combine(0.001, "mnar_ruled_out")$verdict, "^MAR \\(confident\\)")
+
+  # Without MNAR ruled out, no mechanism.
+  for (result in c("no_evidence_of_mnar", "mnar_or_mar", "not_testable")) {
+    expect_true(is.na(combine(0.001, result)$mechanism))
+    expect_true(is.na(combine(0.5, result)$mechanism))
+  }
+  # MCAR needs power too.
+  expect_true(is.na(combine(0.5, "mnar_ruled_out", power = 0.5)$mechanism))
 })
 
-test_that("missr() says what it could not test", {
-  combine <- function(p, mar_res) combine_results(fake_mcar(p), mar_res, 0.05)
+test_that("missr() says why it can't tell, and whether help exists", {
+  res <- combine(0.001, "no_evidence_of_mnar")
+  expect_match(res$verdict, "^Not MCAR, but can't tell whether it is MAR or MNAR")
+  expect_true(res$help)
 
-  res <- combine(0.01, fake_mar("not_testable"))
-  expect_true(is.na(res$mechanism))
-  expect_match(res$verdict, "Could not test MAR against MNAR: no fully recorded")
+  res <- combine(0.5, "no_evidence_of_mnar", power = 0.3)
+  expect_match(res$verdict, "^Not enough data to tell")
+  expect_match(res$verdict, "More rows would help")
+  expect_false(res$help)
 
-  res <- combine(0.5, fake_mar("not_testable"))
-  expect_equal(res$mechanism, "MCAR")
-  expect_match(res$verdict, "Could not test MAR against MNAR")
+  res <- combine(0.5, "no_evidence_of_mnar")
+  expect_match(res$verdict, "^The gaps look random \\(MCAR\\), but this isn't certain")
+  expect_true(res$help)
 
-  res <- combine(NA_real_, fake_mar("no_evidence_of_mnar"))
-  expect_true(is.na(res$mechanism))
-  expect_match(res$verdict, "^Could not test for MCAR")
+  res <- combine(0.5, "mnar_or_mar", note = note_unconfirmed)
+  expect_match(res$verdict, "^Not MCAR, but can't tell")
+  expect_match(res$verdict, "signs of MNAR in `x`")
 
-  res <- combine(NA_real_, fake_mar("not_testable"))
-  expect_true(is.na(res$mechanism))
-  expect_match(res$verdict, "^Could not test: Little's")
+  res <- combine(0.001, "not_testable")
+  expect_match(res$verdict, "No column could be tested for MNAR")
 
-  res <- combine(0.01, fake_mar("no_evidence_of_mnar", untested = "colour"))
-  expect_equal(res$mechanism, "MAR")
-  expect_match(res$verdict, "Could not test `colour` for MNAR.")
+  res <- combine(NA_real_, "no_evidence_of_mnar")
+  expect_match(res$verdict, "^Can't tell\\. Little's test statistic could not be computed")
 })
 
-test_that("missr() prints a verdict, both steps and the instrument tip", {
+test_that("missr() prints a verdict, both steps and what would help", {
   res <- missr(companydata)
-  expect_output(print(res), "Not MCAR, consistent with MAR")
+  expect_true(is.na(res$mechanism))
+  expect_output(print(res), "Not MCAR, but can't tell whether it is MAR or MNAR")
   expect_output(print(res), "MCAR \\(Little's test\\): +not MCAR \\(p < 0.001\\)")
-  expect_output(print(res), "MNAR \\(score test\\): +no evidence of MNAR")
+  expect_output(print(res), "MNAR \\(score test\\): +")
+  expect_output(print(res), "What would help")
   expect_output(
     print(res),
     "Try: missr(data, instrument = c(employees = \"employees_last_year\"))",
@@ -111,11 +128,13 @@ test_that("missr() prints a verdict, both steps and the instrument tip", {
 
 test_that("missr(verbose = TRUE) prints the statistics of both tests", {
   res <- missr(companydata, instrument = c(employees = "employees_last_year"))
-  expect_output(print(res), "Evidence of MNAR in `employees`")
+  expect_output(print(res), "MNAR in `employees` \\(confident\\)")
   expect_output(print(res), "score \\+ instrument tests")
+  expect_length(res$next_steps, 0)
   out <- capture.output(print(res, verbose = TRUE))
   expect_true(any(grepl("Little's MCAR test", out)))
   expect_true(any(grepl("Null hypothesis: the data are MAR", out)))
+  expect_true(any(grepl("Do the gaps follow a recorded column", out)))
   expect_false(any(grepl("use verbose = TRUE", out)))
   expect_identical(
     capture.output(print(res, verbose = TRUE)),
@@ -126,12 +145,26 @@ test_that("missr(verbose = TRUE) prints the statistics of both tests", {
   )
 })
 
-test_that("missr() labels the example datasets correctly", {
+test_that("missr() labels the example datasets", {
   testthat::skip_on_cran()
-  expect_equal(missr(pollutionlevels)$mechanism, "MCAR")
-  expect_equal(missr(healthcheck)$mechanism, "MAR")
+  expect_match(missr(pollutionlevels)$verdict, "^Not enough data to tell")
+  expect_match(missr(healthcheck)$verdict, "^Not MCAR, but can't tell")
   expect_equal(
     missr(companydata, instrument = c(employees = "employees_last_year"))$mechanism,
     "MNAR"
   )
+})
+
+test_that("missr() gives no mechanism when missingness bends", {
+  set.seed(1)
+  n <- 600
+  x <- runif(n, 0, 20)
+  y <- x + rnorm(n)
+  z <- rnorm(n)
+  y[x < 8 | runif(n) < 0.3] <- NA
+  res <- missr(data.frame(x, z, y))
+  expect_true(is.na(res$mechanism))
+  expect_match(res$verdict, "^Not MCAR, but can't tell whether it is MAR or MNAR")
+  expect_match(res$verdict, "curved way")
+  expect_output(print(res), "MNAR or MAR, unclear")
 })

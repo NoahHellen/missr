@@ -5,21 +5,30 @@
 #' `mcar()` performs Little's test of whether missing data are missing
 #' completely at random (MCAR). It prints one verdict:
 #'
-#' * "Evidence the data are not MCAR": the recorded values differ between
-#'   rows with and without missing values.
-#' * "No evidence against MCAR". This does not prove MCAR.
+#' * "Not MCAR": the recorded values differ between rows with and without
+#'   missing values.
+#' * "Not enough data to tell": no difference found, but the test had less
+#'   than an 80% chance of finding a difference of half a standard deviation.
+#' * "The gaps look random (MCAR), but this isn't certain": no difference
+#'   found with enough data. Little's test only compares averages, so it
+#'   misses values going missing at both extremes; [missr()] with an
+#'   instrument can check for that.
 #'
 #' Set `verbose = TRUE` to also see the statistics. The null hypothesis is
 #' that the data are MCAR.
 #'
 #' @details
 #' This function reproduces the d^2 statistic in equation (5) from \[1\].
+#' Columns with only one recorded value are left out (with a warning): they
+#' cannot show a difference in means and would make the covariance matrix
+#' singular. If the statistic still cannot be computed, the p-value is `NA`.
 #' This statistic is used to test for MCAR. Comments reference variables
 #' from `vignette("background")` (in brackets) to improve readability and
 #' traceability.
 #'
 #' @param data A data frame.
-#' @param alpha Significance level, default `0.05`.
+#' @param alpha Significance level, default `0.01`. missr only gives a
+#'   confident answer when a test passes this level.
 #' @param verbose If `TRUE`, print the statistics as well as the verdict.
 #'   Only affects printing: the returned object always holds every number.
 #' @param debug A logical value used only for unit testing.
@@ -29,6 +38,9 @@
 #' \item{statistic}{The d^2 statistic}
 #' \item{degrees_freedom}{Degrees of freedom of chi-squared distribution}
 #' \item{p_value}{P-value of the test}
+#' \item{power}{The test's chance of detecting a medium difference (half a
+#'   standard deviation) between rows with and without gaps. Below 0.8,
+#'   there is not enough data to call the gaps random.}
 #' \item{missing_patterns}{Number of missing patterns}
 #' \item{alpha, verbose}{The arguments used.}
 #'
@@ -46,7 +58,7 @@
 #' Multivariate Data with Missing Values. Journal of the
 #' American Statistical Association. 1988;83(404):1198-202.
 #' \doi{10.1080/01621459.1988.10478722}
-mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
+mcar <- function(data, alpha = 0.01, verbose = FALSE, debug = FALSE) {
   # Input checks
   if (!is.data.frame(data)) {
     stop("Expected a data.frame object.", call. = FALSE)
@@ -65,6 +77,24 @@ mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
 
   # Data matrix (D) with encoded non-numeric columns
   y <- data.frame(data.matrix(data))
+
+  # A column with only one recorded value has zero variance, which makes
+  # (hat{Sigma}) singular. Its recorded mean cannot differ between patterns,
+  # so it adds nothing to (d^2): leave it out.
+  constant <- vapply(y, function(v) length(unique(v[!is.na(v)])) < 2, logical(1))
+  if (any(constant)) {
+    warning(
+      "Left out of Little's test (only one recorded value): ",
+      paste0("`", names(y)[constant], "`", collapse = ", "), ".",
+      call. = FALSE
+    )
+    y <- y[!constant]
+  }
+  if (ncol(y) == 0 || !anyNA(y)) {
+    return(new_missr_mcar(
+      NA_real_, NA_integer_, NA_real_, NA_integer_, NA_real_, alpha, verbose
+    ))
+  }
 
   # Number of variables (p)
   p <- ncol(y)
@@ -107,15 +137,22 @@ mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
     group_mu <- colMeans(group_data, na.rm = TRUE) - mu
     group_mu <- group_mu[complete_cols]
 
-    # Find (tilde{Sigma^{-1}_{obs,j}})
-    inv_sigma <- solve(sigma[complete_cols, complete_cols, drop = FALSE])
-
     # Find (m_j)
     mj <- nrow(group_data)
 
-    # Edge case if pattern all NA
+    # Edge case if pattern all NA: no observed columns, so no contribution
     if (pj[j] > 0) {
-      d2j[j] <- mj * as.numeric(t(group_mu) %*% inv_sigma %*% group_mu)
+      # Find (tilde{Sigma^{-1}_{obs,j}}). If it is singular (e.g. columns
+      # that are exact combinations of each other) the statistic is undefined.
+      inv_sigma <- tryCatch(
+        solve(sigma[complete_cols, complete_cols, drop = FALSE]),
+        error = function(e) NULL
+      )
+      d2j[j] <- if (is.null(inv_sigma)) {
+        NA_real_
+      } else {
+        mj * as.numeric(t(group_mu) %*% inv_sigma %*% group_mu)
+      }
     } else {
       d2j[j] <- 0
     }
@@ -125,13 +162,40 @@ mcar <- function(data, alpha = 0.05, verbose = FALSE, debug = FALSE) {
   d2 <- sum(d2j)
   df <- sum(pj) - p
   p_val <- stats::pchisq(d2, df, lower.tail = FALSE)
+  power <- mcar_power(ind, df, alpha)
 
+  new_missr_mcar(d2, df, p_val, total_miss, power, alpha, verbose)
+}
+
+# Effect size Little's test must be able to detect before missr calls the
+# gaps random: rows with and without gaps differ by half a standard
+# deviation (a "medium" difference) in one recorded column.
+mcar_effect <- 0.5
+
+# Little's test's chance of detecting a difference of size `mcar_effect`.
+# With m rows that have gaps out of n, a shift of d standard deviations in
+# one column adds about d^2 * m * (n - m) / n to the statistic, which is then
+# noncentral chi-squared with the test's degrees of freedom.
+# ind: 1 where a value is recorded, 0 where missing.
+mcar_power <- function(ind, df, alpha) {
+  if (is.na(df) || df < 1) {
+    return(NA_real_)
+  }
+  any_recorded <- rowSums(ind) > 0
+  n <- sum(any_recorded)
+  m <- sum(any_recorded & rowSums(ind) < ncol(ind))
+  ncp <- mcar_effect^2 * m * (n - m) / n
+  stats::pchisq(stats::qchisq(1 - alpha, df), df, ncp = ncp, lower.tail = FALSE)
+}
+
+new_missr_mcar <- function(d2, df, p_val, total_miss, power, alpha, verbose) {
   structure(
     list(
-      verdict = mcar_verdict(p_val, alpha),
+      verdict = mcar_verdict(p_val, power, alpha),
       statistic = d2,
       degrees_freedom = df,
       p_value = p_val,
+      power = power,
       missing_patterns = total_miss,
       alpha = alpha,
       verbose = verbose

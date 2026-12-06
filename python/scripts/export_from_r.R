@@ -29,9 +29,9 @@ for (f in list.files(file.path(rdir, "R"), full.names = TRUE)) source(f)
 ref_one <- function(d, inst) {
   m <- suppressWarnings(mcar(d)); a <- mar(d, instrument = inst)
   r <- suppressWarnings(missr(d, instrument = inst))
-  list(mcar = list(statistic = m$statistic, df = m$degrees_freedom, p = m$p_value, patterns = m$missing_patterns),
-       mar = list(result = a$overall$result, verdict = a$verdict, tests = as.data.frame(a$tests), candidates = as.data.frame(a$candidates)),
-       missr = list(mechanism = r$mechanism, verdict = r$verdict))
+  list(mcar = list(statistic = m$statistic, df = m$degrees_freedom, p = m$p_value, power = m$power, patterns = m$missing_patterns),
+       mar = list(result = a$overall$result, verdict = a$verdict, tests = as.data.frame(a$tests), link = as.data.frame(a$link), candidates = as.data.frame(a$candidates)),
+       missr = list(mechanism = r$mechanism, verdict = r$verdict, next_steps = as.list(r$next_steps)))
 }
 ex <- list(
   pollutionlevels = ref_one(pollutionlevels, NULL), healthcheck = ref_one(healthcheck, NULL),

@@ -6,7 +6,9 @@
 #   * optionally, an instrument test (in the spirit of Breunig 2019) when the
 #     user names an instrument for that column.
 # All p-values in one call are Holm-adjusted together and the whole data
-# frame gets one verdict.
+# frame gets one verdict. A score-test rejection is reported as "MNAR or
+# MAR" when missingness bends with the fully recorded columns, because a
+# linear logistic missingness model then cannot tell the two apart.
 
 # Input checks shared by mar() and mnar() ------------------------------------
 
@@ -109,7 +111,12 @@ build_design <- function(data, cols, spline_df = 0) {
     if (is.numeric(x)) {
       b <- NULL
       if (spline_df > 0 && length(unique(x)) >= 10) {
-        b <- tryCatch(splines::ns(x, df = spline_df), error = function(e) NULL)
+        # Many tied values (e.g. lots of zeros) make ns() warn that it moved
+        # knots; the basis is still valid, so keep the warning quiet.
+        b <- tryCatch(
+          suppressWarnings(splines::ns(x, df = spline_df)),
+          error = function(e) NULL
+        )
       }
       if (!is.null(b)) {
         colnames(b) <- paste0(col, "_ns", seq_len(ncol(b)))
@@ -132,6 +139,16 @@ build_design <- function(data, cols, spline_df = 0) {
   q <- qr(X)
   X[, sort(q$pivot[seq_len(q$rank)]), drop = FALSE]
 }
+
+# Notes on score-test rejections that are not an answer. The verdict reads
+# them back to say why (see mnar_or_mar_reasons()).
+note_bends <- "whether values are missing bends with the fully recorded columns"
+note_low_power <- "too little data or too weak an instrument to rule out MNAR"
+note_disagree <- "the instrument test ruled out MNAR, so the two tests disagree"
+note_unconfirmed <- paste(
+  "the score test alone often raises false alarms; an instrument test can",
+  "confirm it"
+)
 
 # Score test (Wang, Lu & Liu 2023, Theorem 2) --------------------------------
 
@@ -175,9 +192,14 @@ score_test <- function(y, X, Xm = X) {
     stats::glm.fit(X, d, family = stats::binomial())
   )
   pi_hat <- fit_p$fitted.values
-  if (!fit_p$converged || any(!is.finite(fit_p$coefficients[!is.na(fit_p$coefficients)]))) {
+  # glm.fit can report convergence under quasi-complete separation (e.g.
+  # values are never missing in one year), with fitted probabilities pinned
+  # at 0 or 1. Treat that as separation too.
+  separated <- any(pi_hat < 1e-8 | pi_hat > 1 - 1e-8)
+  if (!fit_p$converged || separated ||
+    any(!is.finite(fit_p$coefficients[!is.na(fit_p$coefficients)]))) {
     return(untestable(
-      "the fully recorded columns separate missing from recorded rows perfectly"
+      "the fully recorded columns separate missing from recorded rows (almost) perfectly"
     ))
   }
 
@@ -222,6 +244,60 @@ score_test <- function(y, X, Xm = X) {
   list(statistic = z, p_value = 2 * stats::pnorm(-abs(z)), note = NA_character_)
 }
 
+# Does whether y is missing follow a straight line (on the logistic scale) in
+# the fully recorded columns? Compare the linear logistic model the score test
+# assumes with an additive spline model by a likelihood ratio test. If
+# missingness bends (e.g. values missing only at young ages, or at both
+# extremes), the score test can mistake the bend for MNAR. Under MNAR,
+# missingness usually bends too, so a small p-value here means the score test
+# cannot tell MAR from MNAR. Returns the p-value, or NA if there is nothing to
+# bend (no numeric columns with enough distinct values).
+logistic_gof <- function(y, X_lin, X_flex) {
+  d <- as.numeric(!is.na(y))
+  fit0 <- suppressWarnings(stats::glm.fit(X_lin, d, family = stats::binomial()))
+  fit1 <- suppressWarnings(stats::glm.fit(X_flex, d, family = stats::binomial()))
+  df <- fit1$rank - fit0$rank
+  if (df < 1) {
+    return(NA_real_)
+  }
+  stats::pchisq(max(fit0$deviance - fit1$deviance, 0), df, lower.tail = FALSE)
+}
+
+# Does whether y is missing depend on any fully recorded column, in a
+# straight line or a curve? For each column, compare an intercept-only
+# logistic model with one on that column (a spline for numeric columns) by a
+# likelihood ratio test, then take the smallest p-value times the number of
+# columns (Bonferroni). Little's test only compares averages, so it misses
+# values going missing at both extremes of a recorded column; this check
+# catches that. One small test per column keeps more power than one test on
+# all columns at once. Returns the p-value, or NA.
+link_test <- function(y, data, cols) {
+  d <- as.numeric(!is.na(y))
+  if (sum(d == 0) < 5 || length(cols) == 0) {
+    return(NA_real_)
+  }
+  dev0 <- suppressWarnings(stats::glm.fit(
+    matrix(1, length(d), 1), d,
+    family = stats::binomial()
+  ))$deviance
+  p <- vapply(cols, function(col) {
+    X1 <- build_design(data, col, spline_df = 3)
+    if (ncol(X1) < 2) {
+      return(NA_real_)
+    }
+    fit1 <- suppressWarnings(stats::glm.fit(X1, d, family = stats::binomial()))
+    df <- fit1$rank - 1
+    if (df < 1) {
+      return(NA_real_)
+    }
+    stats::pchisq(max(dev0 - fit1$deviance, 0), df, lower.tail = FALSE)
+  }, numeric(1))
+  if (all(is.na(p))) {
+    return(NA_real_)
+  }
+  min(1, min(p, na.rm = TRUE) * sum(!is.na(p)))
+}
+
 untestable <- function(reason) {
   list(statistic = NA_real_, p_value = NA_real_, note = reason)
 }
@@ -233,27 +309,33 @@ untestable <- function(reason) {
 # missingness only through y, and y's influence is ruled out by MAR. Under
 # MNAR, w carries information about the missing y values and so predicts
 # missingness. We compare logistic models with and without w by a
-# likelihood ratio test.
-instrument_test <- function(y, X_other, w) {
+# likelihood ratio test. w enters as a straight line and a square, so the
+# test also catches values going missing at both extremes, where missingness
+# rises with w on both sides and a straight line alone would see nothing.
+instrument_test <- function(y, X_other, w, alpha = 0.01) {
   d <- as.numeric(!is.na(y))
   obs <- d == 1
   if (sum(!obs) < 5) {
-    return(c(untestable("fewer than 5 missing values"), strength = NA_real_))
+    return(c(untestable("fewer than 5 missing values"),
+      strength = NA_real_, power = NA_real_
+    ))
   }
   strength <- suppressWarnings(stats::cor(w[obs], y[obs]))
   fit0 <- suppressWarnings(
     stats::glm.fit(X_other, d, family = stats::binomial())
   )
-  X1 <- cbind(X_other, w = as.numeric(scale(w)))
+  ws <- as.numeric(scale(w))
+  X1 <- cbind(X_other, w = ws, w2 = ws^2)
   fit1 <- suppressWarnings(stats::glm.fit(X1, d, family = stats::binomial()))
   df <- fit1$rank - fit0$rank
   if (df < 1) {
     return(c(
       untestable("the instrument is already explained by the other columns"),
-      strength = strength
+      strength = strength, power = NA_real_
     ))
   }
   lr <- max(fit0$deviance - fit1$deviance, 0)
+  power <- instrument_power(y, X_other, w, df, alpha)
   note <- NA_character_
   if (is.na(strength) || abs(strength) < 0.3) {
     note <- "Weak instrument (|r| < 0.3): low power to detect MNAR"
@@ -262,8 +344,40 @@ instrument_test <- function(y, X_other, w) {
     statistic = lr,
     p_value = stats::pchisq(lr, df = df, lower.tail = FALSE),
     note = note,
-    strength = strength
+    strength = strength,
+    power = power
   )
+}
+
+# Effect size missr must be able to detect before it rules MNAR out: the
+# odds that a value is missing double for each standard deviation of the
+# value itself.
+mnar_effect <- log(2)
+
+# The instrument test's chance of detecting MNAR of size `mnar_effect`, for
+# whichever is harder to detect: missingness rising with the value (a
+# straight line) or rising at both extremes (a U shape). The instrument only
+# sees the part of y it explains beyond the other columns (delta_r2). Under
+# straight-line MNAR the logistic missingness model then gains a term with
+# variance mnar_effect^2 * delta_r2; under U-shaped MNAR, one with variance
+# mnar_effect^2 * delta_r2^2 (the square of a normal variable keeps only the
+# square of the share explained). A likelihood ratio test for such a term is
+# approximately noncentral chi-squared with noncentrality
+# n * p * (1 - p) * variance, p the share missing.
+instrument_power <- function(y, X_other, w, df, alpha) {
+  obs <- !is.na(y)
+  y_obs <- y[obs]
+  if (sum(obs) <= ncol(X_other) + 3 || stats::var(y_obs) == 0) {
+    return(NA_real_)
+  }
+  rss <- function(X) sum(stats::lm.fit(X, y_obs)$residuals^2)
+  X0 <- X_other[obs, , drop = FALSE]
+  rss0 <- rss(X0)
+  rss1 <- rss(cbind(X0, w[obs]))
+  delta_r2 <- max(rss0 - rss1, 0) / sum((y_obs - mean(y_obs))^2)
+  p <- mean(!obs)
+  ncp <- length(y) * p * (1 - p) * mnar_effect^2 * delta_r2^2
+  stats::pchisq(stats::qchisq(1 - alpha, df), df, ncp = ncp, lower.tail = FALSE)
 }
 
 # Candidate instruments ---------------------------------------------------------
@@ -303,7 +417,7 @@ find_candidates <- function(prep, gappy, instrument, threshold = 0.3) {
 
 # Run every test --------------------------------------------------------------
 
-run_mar_tests <- function(data, instrument = NULL, alpha = 0.05) {
+run_mar_tests <- function(data, instrument = NULL, alpha = 0.01) {
   check_input(data)
   check_alpha(alpha)
   prep <- prepare_data(data)
@@ -313,6 +427,8 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.05) {
   # MNAR. Missingness model: linear logistic, as in Wang, Lu & Liu (2023).
   X_mean <- build_design(prep$data, prep$complete, spline_df = 3)
   rows <- list()
+  bend_p <- numeric(0) # goodness-of-fit p-value per test row (NA if none)
+  link_p <- stats::setNames(rep(NA_real_, length(prep$gappy)), prep$gappy)
   for (g in prep$gappy) {
     y <- prep$data[[g]]
     if (is.factor(y) && nlevels(droplevels(y)) == 2) {
@@ -323,15 +439,22 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.05) {
     # of the missingness model. This exclusion is what gives the tests power.
     others <- setdiff(prep$complete, w_name)
 
+    link_p[[g]] <- link_test(y, prep$data, prep$complete)
     if (!is.numeric(y)) {
       res <- untestable("the score test needs a numeric column")
     } else {
       X_prop <- build_design(prep$data, others, spline_df = 0)
       res <- score_test(y, X_prop, X_mean)
     }
+    bend_p[length(rows) + 1] <- if (is.na(res$p_value)) {
+      NA_real_
+    } else {
+      logistic_gof(y, X_prop, build_design(prep$data, others, spline_df = 3))
+    }
     rows[[length(rows) + 1]] <- tibble::tibble(
       variable = g, test = "score", instrument = w_name,
-      statistic = res$statistic, p_value = res$p_value, note = res$note
+      statistic = res$statistic, p_value = res$p_value, power = NA_real_,
+      note = res$note
     )
 
     if (!is.na(w_name)) {
@@ -339,11 +462,13 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.05) {
         res <- untestable("the instrument test needs a numeric column")
       } else {
         X_other <- build_design(prep$data, others, spline_df = 3)
-        res <- instrument_test(y, X_other, prep$data[[w_name]])
+        res <- instrument_test(y, X_other, prep$data[[w_name]], alpha)
       }
+      bend_p[length(rows) + 1] <- NA_real_
       rows[[length(rows) + 1]] <- tibble::tibble(
         variable = g, test = "instrument", instrument = w_name,
-        statistic = res$statistic, p_value = res$p_value, note = res$note
+        statistic = res$statistic, p_value = res$p_value,
+        power = res$power %||% NA_real_, note = res$note
       )
     }
   }
@@ -351,19 +476,71 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.05) {
   tests$p_adjusted <- NA_real_
   ok <- !is.na(tests$p_value)
   tests$p_adjusted[ok] <- stats::p.adjust(tests$p_value[ok], method = "holm")
+  reject <- !is.na(tests$p_adjusted) & tests$p_adjusted < alpha
+  is_score <- tests$test == "score"
+  is_inst <- tests$test == "instrument"
+  # Only an instrument test gives confident evidence of MNAR. On data from
+  # outside the package, the score test alone rejected about as often under
+  # MAR as under MNAR, so a score-test rejection on its own is a sign to
+  # follow up with an instrument, not an answer.
+  confirmed <- reject & is_inst
+  confirmed_vars <- unique(tests$variable[confirmed])
+  # An instrument test that found nothing, with enough data to have found
+  # MNAR of size `mnar_effect`, rules MNAR out for its column.
+  powered <- !is.na(tests$power) & tests$power >= enough_power
+  rules_out <- is_inst & ok & !reject & powered
+  # Why a score-test rejection is not an answer:
+  # * bends: whether values are missing bends with the fully recorded
+  #   columns, so MAR with a bend looks the same as MNAR;
+  # * disagree: the instrument test rules MNAR out, so the tests disagree;
+  # * unconfirmed: nothing else backs it up.
+  open_score <- reject & is_score & !tests$variable %in% confirmed_vars
+  bends <- open_score & !is.na(bend_p) & bend_p < alpha
+  disagree <- open_score & !bends & tests$variable %in% tests$variable[rules_out]
+  unconfirmed <- open_score & !bends & !disagree
+  rules_out <- rules_out & !tests$variable %in% tests$variable[disagree]
+  # An instrument that rules MNAR out also settles a bend.
+  ruled_out_cols <- unique(tests$variable[rules_out])
+  ambiguous <- (bends & !tests$variable %in% ruled_out_cols) |
+    disagree | unconfirmed
+
   tests$conclusion <- ifelse(
     is.na(tests$p_adjusted), "Not testable",
-    ifelse(tests$p_adjusted < alpha, "Evidence of MNAR", "No evidence of MNAR")
+    ifelse(open_score, "MNAR or MAR",
+      ifelse(reject, "Evidence of MNAR",
+        ifelse(rules_out, "MNAR ruled out", "No evidence of MNAR")
+      )
+    )
+  )
+  tests$note[bends] <- paste0(
+    note_bends, " (p ",
+    ifelse(bend_p[bends] < 0.001, "< 0.001",
+      paste("=", signif(bend_p[bends], 2))
+    ),
+    "), which looks like MNAR to the score test; an instrument can tell ",
+    "them apart"
+  )
+  tests$note[disagree] <- note_disagree
+  tests$note[unconfirmed] <- note_unconfirmed
+  low_power <- is_inst & ok & !reject & !powered
+  tests$note[low_power] <- paste0(
+    note_low_power, " (power ",
+    round(100 * tests$power[low_power]), "%, needs ",
+    100 * enough_power, "%)"
   )
   tests <- tests[, c(
     "variable", "test", "instrument", "statistic", "p_value",
-    "p_adjusted", "conclusion", "note"
+    "p_adjusted", "power", "conclusion", "note"
   )]
 
-  reject <- !is.na(tests$p_adjusted) & tests$p_adjusted < alpha
-  driven_by <- unique(tests$variable[reject])
-  result <- if (any(reject)) {
+  clear <- confirmed
+  driven_by <- unique(tests$variable[if (any(clear)) clear else ambiguous])
+  result <- if (any(clear)) {
     "evidence_of_mnar"
+  } else if (all(prep$gappy %in% ruled_out_cols)) {
+    "mnar_ruled_out"
+  } else if (length(driven_by)) {
+    "mnar_or_mar"
   } else if (!any(ok)) {
     "not_testable"
   } else {
@@ -380,6 +557,11 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.05) {
       }
     ),
     tests = tests,
+    link = tibble::tibble(
+      variable = names(link_p),
+      p_value = unname(link_p),
+      p_adjusted = stats::p.adjust(unname(link_p), method = "holm")
+    ),
     candidates = find_candidates(prep, prep$gappy, instrument),
     alpha = alpha,
     instrument = instrument

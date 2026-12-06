@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -46,9 +48,29 @@ def test_calculates_correct_statistics(data):
     assert out.p_value == pytest.approx(0.684354552, rel=1e-7)
 
 
-def test_plain_english_verdict(data):
-    assert mcar(data["pollutionlevels"]).verdict.startswith("No evidence against MCAR")
-    assert mcar(data["healthcheck"]).verdict.startswith("Evidence the data are not MCAR")
+def test_plain_english_verdict(data, benchmarks):
+    assert mcar(data["companydata"]).verdict.startswith("Not MCAR")
+    # Too few rows with gaps to find a medium difference at alpha = 0.01.
+    assert mcar(data["pollutionlevels"]).verdict.startswith("Not enough data to tell")
+    assert mcar(data["pollutionlevels"], alpha=0.05).verdict.startswith(
+        "The gaps look random (MCAR), but"
+    )
+    big = benchmarks.set_index("id").loc["mcar_quakes_01", "data"]
+    assert mcar(big).verdict.startswith("The gaps look random (MCAR), but")
+
+
+def test_power_follows_the_noncentral_chi_squared_formula(data):
+    from scipy import stats
+
+    d = data["pollutionlevels"]
+    res = mcar(d)
+    observed = d.notna().to_numpy()
+    n = len(observed)
+    m = int((observed.sum(axis=1) < observed.shape[1]).sum())
+    ncp = 0.5**2 * m * (n - m) / n
+    expected = stats.ncx2.sf(stats.chi2.ppf(0.99, 3), 3, ncp)
+    assert res.power == pytest.approx(expected, rel=1e-12)
+    assert res.power < 0.8
 
 
 def test_verbose_only_changes_printing(data):
@@ -69,3 +91,28 @@ def test_logical_columns_are_not_warned_about():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         mcar(d)
+
+
+def test_mcar_leaves_out_columns_with_one_recorded_value():
+    # `b` has zero variance, which used to make Sigma singular.
+    d = pd.DataFrame(
+        {
+            "a": [1, 2, 3, 4, 5, 6, np.nan, 8],
+            "b": [1, 1, np.nan, 1, 1, 1, 1, np.nan],
+            "c": [2, 5, 6, 9, 10, 11, 14, np.nan],
+        }
+    )
+    with pytest.warns(UserWarning, match="only one recorded value"):
+        res = mcar(d)
+    assert np.isfinite(res.p_value)
+    assert res.statistic == pytest.approx(mcar(d[["a", "c"]]).statistic)
+
+
+def test_mcar_gives_nan_when_no_gaps_are_left():
+    d = pd.DataFrame({"a": [1.0, 2, 3, 4], "b": [1, np.nan, 1, 1]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res = mcar(d)
+    assert np.isnan(res.p_value)
+    assert "Could not test" in res.verdict
+    assert "degrees of freedom: NA" in res.summary(verbose=True)

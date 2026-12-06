@@ -36,9 +36,14 @@ R:
 library(missr)
 
 missr(healthcheck)
-#> Not MCAR, consistent with MAR: the recorded values differ between rows with
-#> and without missing values, but there is no evidence of MNAR (this does not
-#> prove MAR).
+#> Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found
+#> nothing, but it isn't strong enough here to rule MNAR out.
+#> ...
+#> What would help:
+#> - An instrument for `rbc`. An instrument is a fully recorded column that is
+#>   linked to the column with gaps but doesn't itself affect whether values
+#>   go missing. For example, last year's staff count is an instrument for
+#>   this year's.
 ```
 
 Python (with a pandas DataFrame):
@@ -47,25 +52,35 @@ Python (with a pandas DataFrame):
 from missr import missr, load_dataset
 
 missr(load_dataset("healthcheck"))
-#> Not MCAR, consistent with MAR: the recorded values differ between rows with
-#> and without missing values, but there is no evidence of MNAR (this does not
-#> prove MAR).
+#> Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found
+#> nothing, but it isn't strong enough here to rule MNAR out.
+#> ...
+#> What would help:
+#> - An instrument for `rbc`. An instrument is a fully recorded column that is
+#>   linked to the column with gaps but doesn't itself affect whether values
+#>   go missing. For example, last year's staff count is an instrument for
+#>   this year's.
 ```
 
-It answers with one of:
+missr only names a mechanism when it is confident. Otherwise it says it
+can't tell, and what would help:
 
 | Verdict | What it means |
 |---|---|
-| Consistent with MCAR | Nothing links the gaps to the data. |
-| Not MCAR, consistent with MAR | The gaps are linked to values you recorded, but not to the missing values themselves. |
-| Evidence of MNAR | Whether a value is missing seems to depend on the missing value itself. |
+| MCAR, MAR or MNAR (confident) | missr is confident in this answer. |
+| Not MCAR, but can't tell whether it is MAR or MNAR | The gaps aren't random. An instrument would tell MAR from MNAR. |
+| The gaps look random (MCAR), but this isn't certain | No test found a problem, but gaps that depend on the missing values themselves can look random. An instrument would check. |
+| Not enough data to tell | Too few rows for the tests to find a difference. More rows would help. |
 
-To make the MNAR check much more reliable, name an *instrument*: a fully
-recorded column that's linked to the column with gaps but doesn't affect
-whether it goes missing, such as the same measurement from last year.
+Without an instrument, missr can't tell MAR from MNAR, so name one if you
+can. An *instrument* is a fully recorded column that's linked to the column
+with gaps but doesn't affect whether it goes missing, such as the same
+measurement from last year.
 
 ```r
 missr(companydata, instrument = c(employees = "employees_last_year"))
+#> MNAR in `employees` (confident): whether a value is missing depends on the
+#> missing value itself.
 ```
 
 ```python

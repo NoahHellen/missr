@@ -4,7 +4,7 @@
 \alias{mnar}
 \title{Test whether missing data are missing not at random (MNAR)}
 \usage{
-mnar(data, instrument = NULL, alpha = 0.05, verbose = FALSE)
+mnar(data, instrument = NULL, alpha = 0.01, verbose = FALSE)
 }
 \arguments{
 \item{data}{A data frame.}
@@ -14,7 +14,8 @@ gaps with a fully recorded numeric column to use as its instrument, e.g.
 \code{c(employees = "employees_last_year")}. If \code{NULL} (the default) only the
 score test runs, and possible instruments are suggested.}
 
-\item{alpha}{Significance level, default \code{0.05}.}
+\item{alpha}{Significance level, default \code{0.01}. missr only gives a
+confident answer when a test passes this level.}
 
 \item{verbose}{If \code{TRUE}, print the statistics, hypotheses and assumptions
 as well as the verdict. Only affects printing: the returned object always
@@ -23,13 +24,23 @@ holds every number.}
 \value{
 An object of class \code{missr_mar}, a list with:
 \item{verdict}{The verdict.}
-\item{overall}{A one-row \code{\link[tibble:tibble]{tibble::tibble()}} with \code{result}
-(\code{"evidence_of_mnar"}, \code{"no_evidence_of_mnar"} or \code{"not_testable"}) and
-\code{driven_by} (the columns with evidence of MNAR).}
+\item{overall}{A one-row \code{\link[tibble:tibble]{tibble::tibble()}} with \code{result} and
+\code{driven_by}. \code{result} is \code{"evidence_of_mnar"} (an instrument test found
+MNAR), \code{"mnar_ruled_out"} (instrument tests ruled MNAR out for every
+column with gaps), \code{"mnar_or_mar"} (a score test found signs of MNAR
+that are not confirmed), \code{"no_evidence_of_mnar"} (nothing found, but
+MNAR not ruled out) or \code{"not_testable"}. \code{driven_by} lists the columns
+with evidence of MNAR, or for \code{"mnar_or_mar"} the columns where it is
+unclear.}
 \item{tests}{A \code{\link[tibble:tibble]{tibble::tibble()}} with one row per test: \code{variable},
 \code{test} (\code{"score"} or \code{"instrument"}), \code{instrument}, \code{statistic} (z for
 the score test, likelihood ratio for the instrument test), \code{p_value},
-\code{p_adjusted} (Holm), \code{conclusion} and \code{note}.}
+\code{p_adjusted} (Holm), \code{power} (instrument test only), \code{conclusion} and
+\code{note}.}
+\item{link}{A \code{\link[tibble:tibble]{tibble::tibble()}} with one row per column with gaps:
+\code{variable}, \code{p_value} and \code{p_adjusted} (Holm) of a check of whether its
+gaps follow any fully recorded column, in a straight line or a curve.
+\code{\link[=missr]{missr()}} uses it to tell MCAR from MAR.}
 \item{candidates}{A \code{\link[tibble:tibble]{tibble::tibble()}} of suggested instruments that were
 not used.}
 \item{alpha, instrument, verbose}{The arguments used.}

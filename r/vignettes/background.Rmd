@@ -89,9 +89,11 @@ The test gets its power from recorded information that predicts $y$ but is
 assumed not to drive missingness. When you name an instrument, it is left
 out of $x$ in the missingness model, and the test becomes much more
 powerful. Without one, only the straight-line shape of the missingness model
-separates MAR from MNAR, and the test catches about half of clear MNAR cases
-in missr's benchmarks. A rejection can also mean that the working models
-are wrong.
+separates MAR from MNAR. On data from outside the package, the score test
+alone then said MNAR about as often on MAR data as on MNAR data, and a
+rejection can also mean that the working models are wrong. So missr treats
+a score-test rejection on its own as a sign to follow up with an
+instrument, never as an answer.
 
 ### The instrument test
 
@@ -105,7 +107,16 @@ makes people skip the question.
 Under MAR, once the other recorded columns are known, the instrument should
 not help predict which values are missing. Under MNAR it does, because it
 carries information about the missing values. `mar()` checks this with a
-likelihood ratio test of two logistic models, after Breunig \[7].
+likelihood ratio test of two logistic models, after Breunig \[7]. The
+instrument enters as a straight line and a square, so the test also catches
+values going missing at both extremes.
+
+Finding nothing only rules MNAR out if the test had enough data to find it.
+missr works out the test's power: its chance of detecting MNAR where the
+odds of a value going missing double for each standard deviation of the
+value. MNAR is ruled out only when the test finds nothing and the power is
+at least 80%. Otherwise missr says it can't tell, and that more rows or a
+more closely linked instrument would help.
 
 Whether a column is a valid instrument cannot be checked from the data. The
 column most linked to the column with gaps is often the one that drives its
@@ -116,8 +127,27 @@ adding one, such as the same measurement from an earlier time.
 ### One verdict for the whole data frame
 
 MAR and MNAR describe the whole data frame. `mar()` runs its tests once per
-column with gaps, adjusts all the p-values together (Holm), and reports
-"Evidence of MNAR" if any adjusted p-value is below `alpha`.
+column with gaps and adjusts all the p-values together (Holm). It reports
+MNAR if any instrument test rejects, and rules MNAR out only if it is ruled
+out for every column with gaps. The default level is `alpha = 0.01`.
+
+## When missr is confident
+
+`missr()` combines the tests and only names a mechanism when it is
+confident:
+
+- **Not MCAR**: Little's test finds a difference, or the gaps follow a
+  fully recorded column. The second check fits a logistic model of whether a
+  value is missing on each recorded column (a spline for numeric columns),
+  so it also catches gaps at both extremes of a recorded column, which
+  Little's test misses.
+- **MNAR**: an instrument test finds it.
+- **MAR**: not MCAR, and instrument tests rule MNAR out.
+- **MCAR**: neither check finds a link, Little's test had at least 80%
+  power to find a difference of half a standard deviation, and instrument
+  tests rule MNAR out.
+
+In every other case it says it can't tell, and what would help.
 
 ## References
 

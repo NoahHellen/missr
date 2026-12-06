@@ -6,6 +6,7 @@ import pytest
 
 from missr import MissrResult, mar, mcar, missr
 from missr._core import combine_results
+from missr._format import NOTE_UNCONFIRMED
 
 INST = {"employees": "employees_last_year"}
 
@@ -32,83 +33,101 @@ def test_returns_full_mcar_and_mar_results(data):
 
 
 def test_passes_alpha_to_both_tests(data):
-    res = missr(data["pollutionlevels"], alpha=0.01)
-    assert res.alpha == res.mcar.alpha == res.mar.alpha == 0.01
+    res = missr(data["pollutionlevels"], alpha=0.05)
+    assert res.alpha == res.mcar.alpha == res.mar.alpha == 0.05
+    assert missr(data["pollutionlevels"]).alpha == 0.01
 
 
-def fake_mcar(p):
-    return SimpleNamespace(p_value=p, alpha=0.05)
+CONCLUSION = {
+    "evidence_of_mnar": "Evidence of MNAR",
+    "mnar_ruled_out": "MNAR ruled out",
+    "mnar_or_mar": "MNAR or MAR",
+    "no_evidence_of_mnar": "No evidence of MNAR",
+    "not_testable": "Not testable",
+}
 
 
-def fake_mar(result, untested=()):
-    tests = pd.DataFrame(
-        {
-            "variable": ["x", *untested],
-            "conclusion": ["No evidence of MNAR", *["Not testable"] * len(untested)],
-        }
+def fake_mar(result, link_p=0.5, note=None):
+    return SimpleNamespace(
+        result=result,
+        driven_by=["x"] if result in ("evidence_of_mnar", "mnar_or_mar") else [],
+        tests=pd.DataFrame(
+            {"variable": ["x"], "test": ["score"], "conclusion": [CONCLUSION[result]], "note": [note]}
+        ),
+        link=pd.DataFrame({"variable": ["x"], "p_value": [link_p], "p_adjusted": [link_p]}),
+        verdict="MNAR in `x` (confident): whatever.",
     )
-    verdict = {
-        "evidence_of_mnar": "Evidence of MNAR in `x`: whatever.",
-        "no_evidence_of_mnar": "No evidence of MNAR.",
-        "not_testable": "Could not test: no fully recorded columns.",
-    }[result]
-    return SimpleNamespace(result=result, tests=tests, verdict=verdict)
 
 
-def combine(p, mar_res):
-    mechanism, verdict = combine_results(fake_mcar(p), mar_res, 0.05)
-    return SimpleNamespace(mechanism=mechanism, verdict=verdict)
+def combine(p, result, power=0.9, link_p=0.5, note=None):
+    mechanism, verdict, show_help = combine_results(
+        SimpleNamespace(p_value=p, power=power, alpha=0.01), fake_mar(result, link_p, note), 0.01
+    )
+    return SimpleNamespace(mechanism=mechanism, verdict=verdict, help=show_help)
 
 
-def test_follows_the_answer_key():
-    assert combine(0.5, fake_mar("no_evidence_of_mnar")).mechanism == "MCAR"
-    assert combine(0.01, fake_mar("no_evidence_of_mnar")).mechanism == "MAR"
-    assert combine(0.01, fake_mar("evidence_of_mnar")).mechanism == "MNAR"
-    # Evidence of MNAR wins even when Little's test finds nothing.
-    assert combine(0.5, fake_mar("evidence_of_mnar")).mechanism == "MNAR"
-    assert combine(0.5, fake_mar("no_evidence_of_mnar")).verdict.startswith("Consistent with MCAR")
-    assert combine(0.01, fake_mar("no_evidence_of_mnar")).verdict.startswith("Not MCAR, consistent with MAR")
-    assert combine(0.01, fake_mar("evidence_of_mnar")).verdict.startswith("Evidence of MNAR in `x`")
+def test_names_a_mechanism_only_when_confident():
+    assert combine(0.5, "mnar_ruled_out").mechanism == "MCAR"
+    assert combine(0.001, "mnar_ruled_out").mechanism == "MAR"
+    # The gaps follow a recorded column: not MCAR even if Little's test agrees.
+    assert combine(0.5, "mnar_ruled_out", link_p=0.001).mechanism == "MAR"
+    assert combine(0.001, "evidence_of_mnar").mechanism == "MNAR"
+    assert combine(0.5, "evidence_of_mnar").mechanism == "MNAR"
+    assert combine(0.5, "mnar_ruled_out").verdict.startswith("MCAR (confident)")
+    assert combine(0.001, "mnar_ruled_out").verdict.startswith("MAR (confident)")
+    # Without MNAR ruled out, no mechanism.
+    for result in ("no_evidence_of_mnar", "mnar_or_mar", "not_testable"):
+        assert combine(0.001, result).mechanism is None
+        assert combine(0.5, result).mechanism is None
+    # MCAR needs power too.
+    assert combine(0.5, "mnar_ruled_out", power=0.5).mechanism is None
 
 
-def test_says_what_it_could_not_test():
-    res = combine(0.01, fake_mar("not_testable"))
+def test_says_why_it_cant_tell_and_whether_help_exists():
+    res = combine(0.001, "no_evidence_of_mnar")
+    assert res.verdict.startswith("Not MCAR, but can't tell whether it is MAR or MNAR")
+    assert res.help
+
+    res = combine(0.5, "no_evidence_of_mnar", power=0.3)
+    assert res.verdict.startswith("Not enough data to tell")
+    assert "More rows would help" in res.verdict
+    assert not res.help
+
+    res = combine(0.5, "no_evidence_of_mnar")
+    assert res.verdict.startswith("The gaps look random (MCAR), but this isn't certain")
+    assert res.help
+
+    res = combine(0.5, "mnar_or_mar", note=NOTE_UNCONFIRMED)
+    assert res.verdict.startswith("Not MCAR, but can't tell")
+    assert "signs of MNAR in `x`" in res.verdict
+
+    assert "No column could be tested for MNAR" in combine(0.001, "not_testable").verdict
+    assert combine(math.nan, "no_evidence_of_mnar").verdict.startswith(
+        "Can't tell. Little's test statistic could not be computed"
+    )
+
+
+def test_prints_verdict_both_steps_and_what_would_help(data):
+    res = missr(data["companydata"])
     assert res.mechanism is None
-    assert "Could not test MAR against MNAR: no fully recorded" in res.verdict
-
-    res = combine(0.5, fake_mar("not_testable"))
-    assert res.mechanism == "MCAR"
-    assert "Could not test MAR against MNAR" in res.verdict
-
-    res = combine(math.nan, fake_mar("no_evidence_of_mnar"))
-    assert res.mechanism is None
-    assert res.verdict.startswith("Could not test for MCAR")
-
-    res = combine(math.nan, fake_mar("not_testable"))
-    assert res.mechanism is None
-    assert res.verdict.startswith("Could not test: Little's")
-
-    res = combine(0.01, fake_mar("no_evidence_of_mnar", untested=["colour"]))
-    assert res.mechanism == "MAR"
-    assert "Could not test `colour` for MNAR." in res.verdict
-
-
-def test_prints_verdict_both_steps_and_tip(data):
-    out = str(missr(data["companydata"]))
-    assert "Not MCAR, consistent with MAR" in out
-    assert "MCAR (Little's test): not MCAR (p < 0.001)" in out
-    assert "MNAR (score test):    no evidence of MNAR" in out
+    out = str(res)
+    assert "Not MCAR, but can't tell whether it is MAR or MNAR" in out
+    assert "MCAR (Little's test):          not MCAR (p < 0.001)" in out
+    assert "MNAR (score test):" in out
+    assert "What would help" in out
     assert 'Try: missr(data, instrument={"employees": "employees_last_year"})' in out
     assert "use verbose=True" in out
 
 
 def test_verbose_prints_both_tests(data):
     res = missr(data["companydata"], instrument=INST)
-    assert "Evidence of MNAR in `employees`" in str(res)
+    assert "MNAR in `employees` (confident)" in str(res)
     assert "score + instrument tests" in str(res)
+    assert res.next_steps == []
     out = res.summary(verbose=True)
     assert "Little's MCAR test" in out
     assert "Null hypothesis: the data are MAR" in out
+    assert "Do the gaps follow a recorded column" in out
     assert "use verbose=True" not in out
     assert out == str(missr(data["companydata"], instrument=INST, verbose=True))
 
@@ -116,25 +135,27 @@ def test_verbose_prints_both_tests(data):
 def test_matches_r_printed_output(data):
     # Line-for-line the R print, apart from the R-to-Python call syntax.
     expected = """\
-Not MCAR, consistent with MAR: the recorded values differ between rows with
-and without missing values, but there is no evidence of MNAR (this does not
-prove MAR).
+Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found
+nothing, but it isn't strong enough here to rule MNAR out.
 
-  MCAR (Little's test): not MCAR (p = 0.029)
-  MNAR (score test):    no evidence of MNAR (smallest adjusted p = 0.31)
+  MCAR (Little's test):          no difference found, too little data (p = 0.029, power 5%)
+  Gaps follow a recorded column: yes (smallest adjusted p = 0.0066)
+  MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.31)
 
-Tip: this check is much more reliable with an instrument: a fully recorded
-  column linked to the column with gaps that doesn't affect whether it is
-  missing (e.g. the same measurement from last year).
-  No candidate for `rbc`: consider adding one to your data.
+What would help:
+- An instrument for `rbc`. An instrument is a fully recorded column that is
+  linked to the column with gaps but doesn't itself affect whether values
+  go missing. For example, last year's staff count is an instrument for
+  this year's.
+  No candidate in your data for `rbc`: consider adding one.
 
 For the statistics behind this, use verbose=True."""
     assert str(missr(data["healthcheck"])) == expected
 
 
 def test_labels_example_datasets(data):
-    assert missr(data["pollutionlevels"]).mechanism == "MCAR"
-    assert missr(data["healthcheck"]).mechanism == "MAR"
+    assert missr(data["pollutionlevels"]).verdict.startswith("Not enough data to tell")
+    assert missr(data["healthcheck"]).verdict.startswith("Not MCAR, but can't tell")
     assert missr(data["companydata"], instrument=INST).mechanism == "MNAR"
 
 
@@ -143,4 +164,14 @@ def test_accepts_polars_style_frames(data):
         def to_pandas(self):
             return data["healthcheck"]
 
-    assert missr(Frame()).mechanism == "MAR"
+    assert missr(Frame()).verdict.startswith("Not MCAR, but can't tell")
+
+
+def test_missr_gives_no_mechanism_when_missingness_bends():
+    from test_mar import bending_mar_data
+
+    res = missr(bending_mar_data())
+    assert res.mechanism is None
+    assert res.verdict.startswith("Not MCAR, but can't tell whether it is MAR or MNAR")
+    assert "curved way" in res.verdict
+    assert "MNAR or MAR, unclear" in str(res)

@@ -37,12 +37,11 @@ test_that("mnar() detects strong MNAR in simulated data", {
   expect_equal(res$overall$result, "evidence_of_mnar")
 })
 
-test_that("mnar() does not flag MAR in simulated data", {
-  # Any single MAR dataset has about a 1 in 20 chance of a false alarm (seed
-  # 2001 is one). The false-alarm rate itself is checked over 500 repeats in
-  # simulations/mar_size_power.R.
+test_that("mnar() rules MNAR out on MAR data with a strong instrument", {
+  # Any single MAR dataset has about a 1 in 100 chance of a false alarm.
   testthat::skip_on_cran()
   d <- simulate_with_instrument(2002, mnar = FALSE)
-  expect_equal(mnar(d, instrument = c(y = "w"))$overall$result, "no_evidence_of_mnar")
-  expect_equal(mnar(d)$overall$result, "no_evidence_of_mnar")
+  expect_equal(mnar(d, instrument = c(y = "w"))$overall$result, "mnar_ruled_out")
+  # Without the instrument it can't rule MNAR out.
+  expect_false(mnar(d)$overall$result %in% c("evidence_of_mnar", "mnar_ruled_out"))
 })
