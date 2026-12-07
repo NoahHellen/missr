@@ -1,5 +1,7 @@
 # missr <img src="r/man/figures/logo.png" align="right" height="138" alt="missr logo" />
 
+[![CRAN version](https://img.shields.io/cran/v/missr?label=CRAN&color=blue)](https://cran.r-project.org/package=missr)
+[![PyPI version](https://img.shields.io/pypi/v/missr?label=PyPI&color=blue)](https://pypi.org/project/missr/)
 [![R downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcranlogs.r-pkg.org%2Fdownloads%2Ftotal%2F2000-01-01%3Alast-day%2Fmissr&query=%24%5B0%5D.downloads&label=R%20downloads&color=blue)](https://r-pkg.org/pkg/missr)
 [![Python downloads](https://img.shields.io/pepy/dt/missr?label=Python%20downloads&color=blue)](https://pepy.tech/project/missr)
 [![codecov](https://codecov.io/gh/NoahHellen/missr/graph/badge.svg)](https://app.codecov.io/gh/NoahHellen/missr)
