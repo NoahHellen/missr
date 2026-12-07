@@ -1,7 +1,8 @@
 """The Python port must give the same answers as the R package.
 
 `r_reference.json` holds results from missr 2.2.0 for R on every example and
-benchmark dataset (see scripts/export_from_r.R).
+benchmark dataset (see scripts/export_from_r.R), including the learned
+model's features and probabilities.
 """
 
 import json
@@ -12,6 +13,7 @@ from pathlib import Path
 import pytest
 
 import missr
+from missr._likely import mechanism_features
 
 REF = json.loads((Path(__file__).parent / "r_reference.json").read_text())
 BENCH = missr.load_benchmarks().set_index("id")
@@ -37,7 +39,7 @@ def check_against(data, instrument, ref):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         m = missr.mcar(data)
-        res = missr.missr(data, instrument=instrument)
+        res = missr.missr(data, instrument=instrument, model=True)
     statistic, dof, p, power = ref["mcar"]
     assert close(m.statistic, statistic)
     assert m.degrees_freedom == dof
@@ -63,7 +65,21 @@ def check_against(data, instrument, ref):
         assert close(row["p_value"], p_link)
     assert list(map(list, zip(a.candidates["variable"], a.candidates["candidate"]))) == ref["candidates"]
 
+    feats = mechanism_features(data)
+    assert len(feats) == len(ref["features"])
+    for (name, row), (variable, *values) in zip(feats.iterrows(), ref["features"]):
+        assert name == variable
+        for got, want in zip(row.to_numpy(dtype=float), values):
+            assert close(got, want, rel=1e-5), (variable, list(row.index), got, want)
+
     assert res.mechanism == ref["mechanism"]
+    assert res.confident == ref["confident"]
+    assert close(res.probability, ref["probability"], rel=1e-5)
+    assert len(res.columns) == len(ref["columns"])
+    for (_, row), (variable, likely, p_mcar, p_mar, p_mnar, reason) in zip(res.columns.iterrows(), ref["columns"]):
+        assert (row["variable"], row["likely"], row["reason"]) == (variable, likely, reason)
+        for got, want in zip((row["MCAR"], row["MAR"], row["MNAR"]), (p_mcar, p_mar, p_mnar)):
+            assert close(got, want, rel=1e-5)
     assert res.verdict == ref["verdict"]
     assert [line.replace("instrument=", "") for line in res.next_steps] == [
         _r_to_py_call(line) for line in ref["next_steps"]

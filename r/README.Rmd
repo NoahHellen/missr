@@ -88,6 +88,33 @@ missr(companydata, instrument = c(employees = "employees_last_year"))
 If your data has no such column, consider adding one, such as the same
 measurement from an earlier time or another source.
 
+## A best guess (experimental)
+
+When missr can't tell, `model = TRUE` adds a best guess from a model learned
+on thousands of datasets with known mechanisms:
+
+```{r}
+missr(companydata, model = TRUE)
+```
+
+It says why in terms of your columns: here, going by the other columns, the
+missing values of `employees` would be lower than the recorded ones. What
+that means (small firms not reporting their staff count) is for you to
+judge. A best guess is never called confident: the data alone can't tell
+MAR from MNAR for certain. The model was trained on 4,500 datasets made by removing
+values, under known rules, from 32 real datasets, and tested on 1,800
+datasets made from 16 other real datasets. Without an instrument:
+
+| Datasets right | MCAR | MAR | MNAR | All |
+|---|---|---|---|---|
+| missr 2.1.0 | 88% | 64% | 38% | 61% |
+| missr 2.3.0, `model = TRUE` | 82% | 74% | 70% | 75% |
+
+When it said a mechanism had over 90% probability, it was right 92% of the
+time. It is experimental because it was checked on simulated gaps in real
+data, not yet on real gaps. See `?missr` for how it works and where it is
+weak.
+
 ## What the verdicts mean
 
 missr only names a mechanism when it is confident: "MCAR (confident)",
@@ -115,6 +142,8 @@ each release, missr's own tests require that:
 - with instruments, it gives a confident, correct answer on most of them
   (at least 16 of 20 MNAR, 9 of 20 MAR and 9 of 20 MCAR);
 - without instruments, it never names a mechanism.
+- with `model = TRUE` and no instruments, its best guess is right on at
+  least 17 of each 20.
 
 On 2,500 further simulated datasets, missr gave a wrong confident answer on
 fewer than 1%.

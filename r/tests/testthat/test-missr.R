@@ -7,8 +7,9 @@ test_that("missr() accepts data with missing values only", {
   expect_error(missr(testscores), "There is no missing data in this dataset.")
 })
 
-test_that("missr() checks alpha, verbose and instrument", {
+test_that("missr() checks alpha, model, verbose and instrument", {
   expect_error(missr(pollutionlevels, alpha = 2), "`alpha` must be")
+  expect_error(missr(pollutionlevels, model = NA), "`model` must be")
   expect_error(missr(pollutionlevels, verbose = NA), "`verbose` must be")
   expect_error(
     missr(companydata, instrument = "employees_last_year"),
@@ -23,8 +24,8 @@ test_that("missr() returns the full mcar() and mar() results", {
   expect_named(
     res,
     c(
-      "verdict", "mechanism", "next_steps", "mcar", "mar", "alpha",
-      "instrument", "verbose"
+      "verdict", "mechanism", "probability", "confident", "columns",
+      "next_steps", "mcar", "mar", "alpha", "instrument", "model", "verbose"
     )
   )
   expect_equal(res$mcar, mcar(companydata))
@@ -111,10 +112,29 @@ test_that("missr() says why it can't tell, and whether help exists", {
   expect_match(res$verdict, "^Can't tell\\. Little's test statistic could not be computed")
 })
 
-test_that("missr() prints a verdict, both steps and what would help", {
+test_that("by default, missr() names no mechanism it isn't confident of", {
   res <- missr(companydata)
   expect_true(is.na(res$mechanism))
-  expect_output(print(res), "Not MCAR, but can't tell whether it is MAR or MNAR")
+  expect_false(res$confident)
+  expect_true(is.na(res$probability))
+  expect_equal(nrow(res$columns), 0)
+  expect_false(res$model)
+  expect_match(res$verdict, "^Not MCAR, but can't tell whether it is MAR or MNAR")
+  out <- capture.output(print(res))
+  expect_false(any(grepl("Learned model", out)))
+  expect_true(any(grepl("use model = TRUE", out, fixed = TRUE)))
+  # No hint once missr is confident.
+  res <- missr(companydata, instrument = c(employees = "employees_last_year"))
+  expect_false(any(grepl("use model = TRUE", capture.output(print(res)), fixed = TRUE)))
+})
+
+test_that("missr(model = TRUE) prints a verdict, both steps and what would help", {
+  res <- missr(companydata, model = TRUE)
+  expect_equal(res$mechanism, "MNAR")
+  expect_false(res$confident)
+  expect_output(print(res), "MNAR in `employees` \\(estimated probability")
+  expect_match(res$verdict, "best guess")
+  expect_output(print(res), "Learned model, per column: +`product_rating`: MCAR")
   expect_output(print(res), "MCAR \\(Little's test\\): +not MCAR \\(p < 0.001\\)")
   expect_output(print(res), "MNAR \\(score test\\): +")
   expect_output(print(res), "What would help")
@@ -124,6 +144,7 @@ test_that("missr() prints a verdict, both steps and what would help", {
     fixed = TRUE
   )
   expect_output(print(res), "use verbose = TRUE")
+  expect_false(any(grepl("use model = TRUE", capture.output(print(res)), fixed = TRUE)))
 })
 
 test_that("missr(verbose = TRUE) prints the statistics of both tests", {
@@ -147,24 +168,84 @@ test_that("missr(verbose = TRUE) prints the statistics of both tests", {
 
 test_that("missr() labels the example datasets", {
   testthat::skip_on_cran()
-  expect_match(missr(pollutionlevels)$verdict, "^Not enough data to tell")
-  expect_match(missr(healthcheck)$verdict, "^Not MCAR, but can't tell")
-  expect_equal(
-    missr(companydata, instrument = c(employees = "employees_last_year"))$mechanism,
-    "MNAR"
+  expect_equal(missr(pollutionlevels, model = TRUE)$mechanism, "MCAR")
+  expect_equal(suppressWarnings(missr(animalhealth, model = TRUE))$mechanism, "MCAR")
+  expect_true(missr(healthcheck, model = TRUE)$mechanism %in% c("MAR", "MNAR"))
+  res <- missr(companydata, model = TRUE)
+  expect_equal(res$columns$likely, c("MCAR", "MNAR"))
+  res <- missr(companydata, instrument = c(employees = "employees_last_year"))
+  expect_equal(res$mechanism, "MNAR")
+  expect_true(res$confident)
+  expect_true(is.na(res$probability))
+})
+
+test_that("missr(model = TRUE) gives per-column probabilities that sum to one", {
+  res <- missr(companydata, model = TRUE)
+  expect_s3_class(res$columns, "tbl_df")
+  expect_named(res$columns, c("variable", "likely", "MCAR", "MAR", "MNAR", "reason"))
+  expect_equal(res$columns$variable, c("product_rating", "employees"))
+  sums <- res$columns$MCAR + res$columns$MAR + res$columns$MNAR
+  expect_equal(sums, c(1, 1))
+  expect_true(res$probability > 0 && res$probability <= 1)
+})
+
+test_that("missr(model = TRUE) says why, in terms of the data", {
+  res <- missr(companydata, model = TRUE)
+  reason <- stats::setNames(res$columns$reason, res$columns$variable)
+  expect_match(reason[["product_rating"]], "look random")
+  expect_match(reason[["employees"]], "low values seem to be the ones going missing")
+  expect_true(grepl(reason[["employees"]], res$verdict, fixed = TRUE))
+  res <- missr(healthcheck, model = TRUE)
+  expect_match(res$verdict, "`rbc` is missing more often where `age` is lower")
+
+  # A categorical driver: the level with the most gaps.
+  set.seed(1)
+  n <- 400
+  df <- data.frame(age = rnorm(n, 50, 10), group = sample(c("a", "b"), n, TRUE))
+  df$income <- 2 * df$age + rnorm(n)
+  df$income[df$group == "b" & runif(n) < 0.5] <- NA
+  expect_match(
+    column_reason("income", "MAR", prepare_data(df)),
+    "^`income` is missing more often when `group` is \"b\""
   )
 })
 
-test_that("missr() gives no mechanism when missingness bends", {
+test_that("formal tests override the learned model for their column", {
+  # An instrument test that finds MNAR makes the column MNAR.
+  res <- missr(companydata,
+    instrument = c(employees = "employees_last_year"), model = TRUE
+  )
+  emp <- res$columns[res$columns$variable == "employees", ]
+  expect_equal(c(emp$MCAR, emp$MAR, emp$MNAR), c(0, 0, 1))
+  # Gaps that follow a recorded column can't be MCAR.
+  expect_equal(res$columns$MCAR[res$columns$variable == "employees"], 0)
+})
+
+test_that("missr() says when the model has nothing to go on", {
+  # Factors with more than two levels can't be classified.
+  df <- data.frame(
+    x = factor(rep(c("a", "b", "c"), 40)),
+    y = rnorm(120)
+  )
+  df$x[1:10] <- NA
+  res <- suppressWarnings(missr(df, model = TRUE))
+  expect_equal(nrow(res$columns), 0)
+  expect_false(res$confident)
+  expect_true(is.na(res$probability))
+})
+
+test_that("missr() isn't confident when missingness bends", {
   set.seed(1)
   n <- 600
   x <- runif(n, 0, 20)
   y <- x + rnorm(n)
   z <- rnorm(n)
   y[x < 8 | runif(n) < 0.3] <- NA
-  res <- missr(data.frame(x, z, y))
-  expect_true(is.na(res$mechanism))
-  expect_match(res$verdict, "^Not MCAR, but can't tell whether it is MAR or MNAR")
-  expect_match(res$verdict, "curved way")
+  res <- missr(data.frame(x, z, y), model = TRUE)
+  # Missing by design below x = 8, where x predicts y: the case most easily
+  # mistaken for MNAR. The best guess may be wrong; it must not be
+  # confident, and the score test must say why it is unclear.
+  expect_false(res$confident)
+  expect_match(res$mar$verdict, "curved way")
   expect_output(print(res), "MNAR or MAR, unclear")
 })

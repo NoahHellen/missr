@@ -103,17 +103,38 @@ def _deviance(y, mu):
     return float(np.sum(np.where(y == 1, -2.0 * np.log(mu), -2.0 * np.log(1.0 - mu))))
 
 
-def glm_binomial(X: np.ndarray, y: np.ndarray, maxit: int = 25, epsilon: float = 1e-8):
-    """Fit a logistic regression of 0/1 `y` on `X` by IRLS, as R's glm.fit().
+_PROBIT_THRESH = -stats.norm.ppf(EPS)
 
+
+def _probit_linkinv(eta):
+    return stats.norm.cdf(np.clip(eta, -_PROBIT_THRESH, _PROBIT_THRESH))
+
+
+def _probit_mu_eta(eta):
+    return np.maximum(stats.norm.pdf(eta), EPS)
+
+
+def glm_binomial(
+    X: np.ndarray, y: np.ndarray, maxit: int = 25, epsilon: float = 1e-8, link: str = "logit"
+):
+    """Fit a binomial regression of 0/1 `y` on `X` by IRLS, as R's glm.fit().
+
+    `link` is "logit" (R's binomial()) or "probit" (binomial("probit")).
     Returns a dict with `coef` (NaN for aliased columns), `fitted`,
     `deviance`, `rank` and `converged`.
     """
+    if link == "logit":
+        linkinv, mu_eta_fn = _linkinv, _mu_eta
+        linkfun = lambda m: np.log(m / (1.0 - m))  # noqa: E731
+    elif link == "probit":
+        linkinv, mu_eta_fn, linkfun = _probit_linkinv, _probit_mu_eta, stats.norm.ppf
+    else:
+        raise ValueError(f"Unknown link: {link}")
     y = np.asarray(y, dtype=float)
     n, p = X.shape
     mustart = (y + 0.5) / 2.0
-    eta = np.log(mustart / (1.0 - mustart))
-    mu = _linkinv(eta)
+    eta = linkfun(mustart)
+    mu = linkinv(eta)
     devold = _deviance(y, mu)
     start = np.zeros(p)
     conv = False
@@ -121,7 +142,7 @@ def glm_binomial(X: np.ndarray, y: np.ndarray, maxit: int = 25, epsilon: float =
     dev = devold
     tol = min(1e-7, epsilon / 1000)
     for _ in range(maxit):
-        mu_eta = _mu_eta(eta)
+        mu_eta = mu_eta_fn(eta)
         z = eta + (y - mu) / mu_eta
         w = np.sqrt(mu_eta**2 / (mu * (1.0 - mu)))
         Xw = X * w[:, None]
@@ -134,7 +155,7 @@ def glm_binomial(X: np.ndarray, y: np.ndarray, maxit: int = 25, epsilon: float =
             break
         start = coef
         eta = X @ start
-        mu = _linkinv(eta)
+        mu = linkinv(eta)
         dev = _deviance(y, mu)
         if abs(dev - devold) / (abs(dev) + 0.1) < epsilon:
             conv = True

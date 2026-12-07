@@ -52,6 +52,13 @@ mar(companydata, instrument = c(employees = "employees_last_year"))
 doesn't affect whether values go missing. Without one it can't tell MAR from MNAR, as above.
 See `vignette("background")` for why, and for what each test assumes.
 
+With `model = TRUE`, `missr()` also gives a best guess when it can't tell, from a model learned on thousands of datasets
+with known mechanisms (experimental):
+
+```{r}
+missr(companydata, model = TRUE)
+```
+
 This package also provides several toy datasets:
 
 - MCAR

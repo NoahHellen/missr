@@ -89,6 +89,45 @@ missr(companydata, instrument = c(employees = "employees_last_year"))
 missr(load_dataset("companydata"), instrument={"employees": "employees_last_year"})
 ```
 
+### A best guess (experimental)
+
+When missr can't tell, add `model = TRUE` (R) or `model=True` (Python)
+for a best guess from a model learned on thousands of datasets with known
+mechanisms:
+
+```r
+missr(companydata, model = TRUE)
+#> Probably MNAR in `employees` (estimated probability 66%): whether a value
+#> is missing seems to depend on the missing value itself. Going by the
+#> other columns, the missing values of `employees` would be lower than the
+#> recorded ones (about 194 on average, against 274), so low values seem to
+#> be the ones going missing. This is a best guess learned from thousands
+#> of datasets with known mechanisms, not a proof: the data alone can't
+#> settle it.
+#> ...
+#>   Learned model, per column:     `product_rating`: MCAR 72% (MNAR 27%, MAR 1%)
+#>                                  `employees`: MNAR 66% (MAR 34%, MCAR 0%)
+```
+
+```python
+res = missr(load_dataset("companydata"), model=True)
+```
+
+It says why in terms of your columns; what that means (small firms not
+reporting their staff count, say) is for you to judge. A best guess is
+never called confident: the data alone can't tell MAR from
+MNAR for certain. On 1,800 test datasets made by removing values, under
+known rules, from 16 real datasets the model never saw, it was right 75% of
+the time, and answers given at over 90% were right 92% of the time:
+
+| Right, 1,800 held-out datasets, no instrument | MCAR | MAR | MNAR | All |
+|---|---|---|---|---|
+| missr 2.1.0 | 88% | 64% | 38% | 61% |
+| missr 2.3.0 with the model | 82% | 74% | 70% | 75% |
+
+It is experimental because it was checked on simulated gaps in real data,
+not yet on real gaps.
+
 Add `verbose = TRUE` (R) or `verbose=True` (Python) to see the statistics
 behind the verdict. You can also run the individual tests with `mcar()` and
 `mar()`.

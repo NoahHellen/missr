@@ -3,6 +3,12 @@
 import json
 import sys
 
+FEATURES = [
+    "log_n", "frac", "n_cov", "n_gappy", "little", "link", "lin_all",
+    "pseudo_r2", "bend", "r2", "score", "idx_share", "idx_beyond", "idx_p",
+    "cosine", "cross", "steep", "steep_max",
+]  # fmt: skip
+
 
 def compact(r):
     return {
@@ -18,6 +24,14 @@ def compact(r):
         "mechanism": r["missr"]["mechanism"],
         "verdict": r["missr"]["verdict"],
         "next_steps": r["missr"]["next_steps"],
+        "probability": r["missr"]["probability"],
+        "confident": r["missr"]["confident"],
+        "columns": [
+            [c["variable"], c["likely"], c["MCAR"], c["MAR"], c["MNAR"], c.get("reason")] for c in r["missr"]["columns"]
+        ],
+        "features": [
+            [f["variable"]] + [f.get(k) for k in FEATURES] for f in r["missr"]["features"]
+        ],
     }
 
 

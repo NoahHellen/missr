@@ -1,19 +1,17 @@
 ## Submission summary
 
-This is a quick follow-up to 2.1.0, which was published on 2026-12-05.
-Sorry for the short interval. Testing 2.1.0 on real datasets right after
-release showed two problems we did not want to leave on CRAN:
+This is a follow-up to 2.2.0, published on 2026-12-07. Sorry for the short
+interval. It does two things:
 
-* `mcar()` and `missr()` crashed on common real data (a column with only one
-  recorded value, or rows where every value is missing).
-* `missr()` often stated a wrong answer as if it were reliable, e.g. calling
-  data that are missing at random "MNAR". On 2,500 simulated datasets it
-  gave a wrong answer 39% of the time with an instrument and 56% without.
+* Fixes a crash: `mcar()` and `missr()` failed with an error when one column
+  is an exact linear combination of others (e.g. a total next to its parts),
+  which is common in real data. Such columns are now left out of Little's
+  test with a warning.
+* Adds an opt-in, experimental argument `missr(model = TRUE)`, which gives
+  a best guess with an estimated probability when the formal tests can't
+  settle the mechanism. The default behaviour is unchanged.
 
-2.2.0 fixes the crashes and only reports a mechanism when the tests support
-it, saying otherwise that it can't tell and what would help. Wrong answers
-on the same simulated datasets fell below 1%. The changes are listed in
-NEWS.md.
+The changes are listed in NEWS.md.
 
 ## Test environments
 
@@ -25,7 +23,7 @@ NEWS.md.
 
 0 errors | 0 warnings | 1 note
 
-* "Days since last update: 1". See the submission summary above.
+* "Days since last update: 0". See the submission summary above.
 
 ## revdepcheck results
 

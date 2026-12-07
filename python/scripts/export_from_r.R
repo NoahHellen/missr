@@ -28,10 +28,12 @@ writeLines(jsonlite::toJSON(meta, auto_unbox = TRUE, pretty = TRUE, digits = NA)
 for (f in list.files(file.path(rdir, "R"), full.names = TRUE)) source(f)
 ref_one <- function(d, inst) {
   m <- suppressWarnings(mcar(d)); a <- mar(d, instrument = inst)
-  r <- suppressWarnings(missr(d, instrument = inst))
+  r <- suppressWarnings(missr(d, instrument = inst, model = TRUE))
   list(mcar = list(statistic = m$statistic, df = m$degrees_freedom, p = m$p_value, power = m$power, patterns = m$missing_patterns),
        mar = list(result = a$overall$result, verdict = a$verdict, tests = as.data.frame(a$tests), link = as.data.frame(a$link), candidates = as.data.frame(a$candidates)),
-       missr = list(mechanism = r$mechanism, verdict = r$verdict, next_steps = as.list(r$next_steps)))
+       missr = list(mechanism = r$mechanism, verdict = r$verdict, next_steps = as.list(r$next_steps),
+         probability = r$probability, confident = r$confident, columns = as.data.frame(r$columns),
+         features = {f <- suppressWarnings(mechanism_features(d)); lapply(seq_len(nrow(f)), function(i) c(list(variable = rownames(f)[i]), as.list(f[i, ])))}))
 }
 ex <- list(
   pollutionlevels = ref_one(pollutionlevels, NULL), healthcheck = ref_one(healthcheck, NULL),
@@ -42,6 +44,6 @@ bench <- lapply(seq_len(nrow(b)), function(i) list(id = b$id[i],
 writeLines(jsonlite::toJSON(list(examples = ex, benchmarks = bench), auto_unbox = TRUE, digits = NA, na = "null"), file.path(refdir, "reference.json"))
 # printed outputs for formatting comparison
 sink(file.path(refdir, "printed.txt"))
-print(missr(healthcheck)); cat("=====\n"); print(missr(companydata, instrument = c(employees = "employees_last_year")), verbose = TRUE)
+print(missr(healthcheck, model = TRUE)); cat("=====\n"); print(missr(companydata, instrument = c(employees = "employees_last_year")), verbose = TRUE)
 cat("=====\n"); print(mar(companydata)); cat("=====\n"); print(mcar(pollutionlevels, verbose = TRUE)); cat("=====\n"); print(missr(pollutionlevels))
 sink()

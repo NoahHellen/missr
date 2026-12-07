@@ -13,9 +13,19 @@ mar_results <- function(b, with_instrument) {
     mar(d, instrument = if (with_instrument) inst)$overall$result
   }, b$data, b$instrument))
 }
+# The mechanism missr() names with confidence (NA when it only guesses).
 missr_mechanisms <- function(b, with_instrument) {
   unlist(Map(function(d, inst) {
-    suppressWarnings(missr(d, instrument = if (with_instrument) inst))$mechanism
+    res <- suppressWarnings(missr(d, instrument = if (with_instrument) inst))
+    if (res$confident) res$mechanism else NA_character_
+  }, b$data, b$instrument))
+}
+# missr()'s answer with the learned model, confident or a best guess.
+missr_guesses <- function(b, with_instrument) {
+  unlist(Map(function(d, inst) {
+    suppressWarnings(missr(d,
+      instrument = if (with_instrument) inst, model = TRUE
+    ))$mechanism
   }, b$data, b$instrument))
 }
 flagged_not_mcar <- function(d) {
@@ -63,11 +73,23 @@ test_that("with instruments, missr() gives most benchmarks a confident answer", 
   expect_gte(sum(right[b$mechanism == "MCAR"]), 9)
 })
 
-test_that("without instruments, missr() never names a mechanism", {
-  # Telling MAR from MNAR, and confirming MCAR, needs an instrument.
+test_that("without instruments, missr() is never confident", {
+  # Telling MAR from MNAR for certain, and confirming MCAR, needs an
+  # instrument.
   testthat::skip_on_cran()
   got <- missr_mechanisms(missr_benchmarks, with_instrument = FALSE)
   expect_true(all(is.na(got)))
+})
+
+test_that("without instruments, missr(model = TRUE)'s best guess gets most benchmarks right", {
+  # Reported in the docs and NEWS (59 of 60 when the model was trained).
+  testthat::skip_on_cran()
+  b <- missr_benchmarks
+  got <- missr_guesses(b, with_instrument = FALSE)
+  right <- got == b$mechanism
+  for (m in c("MCAR", "MAR", "MNAR")) {
+    expect_gte(sum(right[b$mechanism == m]), 17, label = paste(m, "right"))
+  }
 })
 
 test_that("with instruments, mar() finds MNAR only where it is", {
@@ -121,7 +143,9 @@ test_that("the example datasets come out as labelled", {
   expect_false(mnar_found(animalhealth))
   # MAR example: Little's test alone misses it at alpha = 0.01, but its
   # gaps follow a recorded column, so missr() says it is not MCAR.
-  expect_match(suppressWarnings(missr(healthcheck))$verdict, "^Not MCAR")
+  res <- suppressWarnings(missr(healthcheck, model = TRUE))
+  expect_true(res$mechanism %in% c("MAR", "MNAR"))
+  expect_equal(res$columns$MCAR, 0)
   expect_false(mnar_found(healthcheck))
   # MNAR example
   expect_true(flagged_not_mcar(companydata))

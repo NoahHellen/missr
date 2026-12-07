@@ -1,9 +1,9 @@
 """The functions must get the shipped benchmark datasets right.
 
 Each benchmark is real data with values removed by a known rule, so the true
-mechanism is certain. missr only names a mechanism when it is confident, so
-the rules are: confident answers must (almost) never be wrong, and with an
-instrument most benchmarks must get a confident answer. A correct test at
+mechanism is certain. The rules are: confident answers must (almost) never
+be wrong, with an instrument most benchmarks must get a confident answer,
+and without one the best guess must get most benchmarks right. A correct test at
 alpha = 0.01 still wrongly rejects about 1 in 100 datasets where the null
 hypothesis is true, so the rules allow one wrong answer.
 """
@@ -20,13 +20,18 @@ def mar_results(b, with_instrument):
     ]
 
 
-def missr_mechanisms(b, with_instrument):
+def missr_results(b, with_instrument):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return [
-            missr(d, instrument=inst if with_instrument else None).mechanism
+            missr(d, instrument=inst if with_instrument else None, model=True)
             for d, inst in zip(b["data"], b["instrument"])
         ]
+
+
+def missr_mechanisms(b, with_instrument):
+    """The mechanism missr() names with confidence (None when it guesses)."""
+    return [r.mechanism if r.confident else None for r in missr_results(b, with_instrument)]
 
 
 def flagged_not_mcar(d):
@@ -73,7 +78,15 @@ def test_missr_with_instruments_gives_most_a_confident_answer(benchmarks):
     assert right["MCAR"] >= 9
 
 
-def test_missr_without_instruments_never_names_a_mechanism(benchmarks):
+def test_missr_without_instruments_best_guess_gets_most_right(benchmarks):
+    # Reported in the docs (59 of 60 when the model was trained).
+    got = [r.mechanism for r in missr_results(benchmarks, with_instrument=False)]
+    for m in ("MCAR", "MAR", "MNAR"):
+        right = sum(g == t == m for g, t in zip(got, benchmarks["mechanism"]))
+        assert right >= 17, m
+
+
+def test_missr_without_instruments_is_never_confident(benchmarks):
     # Telling MAR from MNAR, and confirming MCAR, needs an instrument.
     assert all(m is None for m in missr_mechanisms(benchmarks, with_instrument=False))
 
@@ -118,7 +131,9 @@ def test_examples_come_out_as_labelled(data):
     # follow a recorded column, so missr() says it is not MCAR.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        assert missr(data["healthcheck"]).verdict.startswith("Not MCAR")
+        res = missr(data["healthcheck"], model=True)
+    assert res.mechanism in ("MAR", "MNAR")
+    assert list(res.columns["MCAR"]) == [0.0]
     assert not mnar_found(data["healthcheck"])
     # MNAR example
     assert flagged_not_mcar(data["companydata"])

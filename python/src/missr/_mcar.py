@@ -10,7 +10,7 @@ import pandas as pd
 
 from . import _format as fmt
 from ._checks import check_alpha, check_input, check_verbose, is_logical
-from ._stats import em_norm, pchisq_upper, power_chisq, quiet_fp, r_solve
+from ._stats import em_norm, pchisq_upper, power_chisq, quiet_fp, r_solve, select_columns
 
 # Effect size Little's test must be able to detect before missr calls the
 # gaps random: rows with and without gaps differ by half a standard deviation
@@ -89,6 +89,21 @@ def data_matrix(df: pd.DataFrame) -> tuple[np.ndarray, bool]:
     return np.column_stack(cols), encoded
 
 
+def aliased_columns(y: np.ndarray) -> list[int]:
+    """Columns that are exact linear combinations of earlier columns.
+
+    Judged on the rows where every column is recorded, centred, with R's
+    default QR (as R's aliased_columns()). Needs more fully recorded rows than
+    columns plus one; otherwise nothing is flagged.
+    """
+    cc = y[~np.isnan(y).any(axis=1)]
+    if cc.shape[0] <= cc.shape[1] + 1:
+        return []
+    cc = cc - cc.mean(axis=0)
+    kept = set(select_columns(cc, 1e-7))
+    return [j for j in range(cc.shape[1]) if j not in kept]
+
+
 def mcar_power(observed: np.ndarray, dof, alpha: float) -> float:
     """Little's test's chance of detecting a difference of size MCAR_EFFECT.
 
@@ -112,6 +127,8 @@ def little_test(y: np.ndarray):
     n, p = y.shape
     observed = ~np.isnan(y)
     mu, sigma = em_norm(y)
+    if not (np.all(np.isfinite(mu)) and np.all(np.isfinite(sigma))):
+        raise ValueError("EM did not give finite estimates")
     keys, inverse = np.unique(observed, axis=0, return_inverse=True)
     inverse = np.asarray(inverse).ravel()
     d2, sum_pj = 0.0, 0
@@ -203,6 +220,22 @@ def mcar(data, alpha: float = 0.01, verbose: bool = False) -> McarResult:
             stacklevel=2,
         )
         y = y[:, [not k for k in constant]]
+        names_left = [c for c, k in zip(df.columns, constant) if not k]
+    else:
+        names_left = list(df.columns)
+    # A column that is an exact combination of others (e.g. a total next to
+    # its parts) makes Sigma singular too, and adds nothing to d². Find such
+    # columns on the fully recorded rows and leave them out.
+    aliased = aliased_columns(y)
+    if aliased:
+        warnings.warn(
+            "Left out of Little's test (an exact combination of other columns): "
+            + ", ".join(f"`{names_left[j]}`" for j in aliased)
+            + ".",
+            UserWarning,
+            stacklevel=2,
+        )
+        y = np.delete(y, aliased, axis=1)
     if y.shape[1] == 0 or not np.isnan(y).any():
         nan = float("nan")
         return McarResult(
@@ -215,7 +248,21 @@ def mcar(data, alpha: float = 0.01, verbose: bool = False) -> McarResult:
             alpha=alpha,
             verbose=bool(verbose),
         )
-    d2, dof, patterns = little_test(y)
+    try:
+        d2, dof, patterns = little_test(y)
+    except (np.linalg.LinAlgError, ValueError, FloatingPointError):
+        # The EM fit failed (as R's tryCatch around em.norm()).
+        nan = float("nan")
+        return McarResult(
+            verdict=fmt.mcar_verdict(nan, nan, alpha),
+            statistic=nan,
+            degrees_freedom=None,
+            p_value=nan,
+            power=nan,
+            missing_patterns=None,
+            alpha=alpha,
+            verbose=bool(verbose),
+        )
     p_value = pchisq_upper(d2, dof)
     power = mcar_power(~np.isnan(y), dof, alpha)
     return McarResult(

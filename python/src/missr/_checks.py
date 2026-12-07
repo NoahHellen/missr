@@ -44,6 +44,11 @@ def check_alpha(alpha) -> None:
         raise ValueError("`alpha` must be a single number between 0 and 1.")
 
 
+def check_model(model) -> None:
+    if not isinstance(model, (bool, np.bool_)):
+        raise ValueError("`model` must be True or False.")
+
+
 def check_verbose(verbose) -> None:
     if not isinstance(verbose, (bool, np.bool_)):
         raise ValueError("`verbose` must be True or False.")

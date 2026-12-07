@@ -112,3 +112,19 @@ test_that("mcar() gives NA, not an error, when no gaps are left to test", {
   expect_true(is.na(res$p_value))
   expect_match(res$verdict, "Could not test")
 })
+
+test_that("mcar() leaves out columns that are exact combinations of others", {
+  # `total` = `a` + `b` made Sigma singular and crashed the EM algorithm
+  # (found on the vertebral column data, where one angle is the sum of two).
+  set.seed(3)
+  n <- 200
+  d <- data.frame(a = rnorm(n), b = rnorm(n), c = rnorm(n))
+  d$total <- d$a + d$b
+  d$c[sample(n, 40)] <- NA
+  expect_warning(res <- mcar(d), "exact combination of other columns")
+  expect_true(is.finite(res$p_value))
+  expect_equal(
+    res$statistic,
+    suppressWarnings(mcar(d[c("a", "b", "c")]))$statistic
+  )
+})

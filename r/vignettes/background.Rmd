@@ -149,6 +149,73 @@ confident:
 
 In every other case it says it can't tell, and what would help.
 
+## The best guess: `model = TRUE` (experimental)
+
+With `model = TRUE`, when missr can't tell, `missr()` also gives its best
+guess, with an estimated probability. The best guess comes
+from a model that learned which patterns in the observed data usually go
+with which mechanism. It can't see the missing values, so it can't prove
+anything; what it can do is weigh up several kinds of evidence that the
+formal tests use only one at a time.
+
+For each column with gaps, missr computes 18 statistics. Some are the tests
+above (Little's test on the column and the fully recorded columns, the link
+check, the score test and the bend check). Three come from the theory of
+when MNAR leaves traces in the observed data:
+
+- **Index sufficiency.** If values go missing because of their own size
+  (self-masking), whether a value is missing depends on the recorded
+  columns only through the column's predicted value from those columns:
+  every recorded column is then a *shadow variable* \[8]. Under MAR it
+  depends on whichever columns drive it. missr compares a model of
+  missingness on the predicted value with one on all recorded columns, and
+  measures how closely the two models' coefficients line up.
+- **Steepness.** Under self-masking, the chance a value is missing, given
+  the recorded columns, is the selection curve smoothed by the noise of the
+  value around its prediction. On the probit scale it can rise by at most
+  about one unit per standard deviation of that noise. Missingness that
+  changes faster than that points to MAR.
+- **The cross check.** With two or more columns with gaps, MAR (with fully
+  recorded drivers) implies that whether one column is missing is unrelated
+  to the other columns' values once the fully recorded columns are known.
+  This is the testable part of MAR \[9]. Self-masking breaks it when those
+  values carry information about the missing ones.
+
+A multinomial logistic model turns the 18 statistics into probabilities of
+MCAR, MAR and MNAR. It was trained on 4,500 datasets made by removing values
+from 32 real, complete datasets (mostly from OpenML) under known rules drawn
+from the simulation literature: logistic and threshold rules, values going
+missing at one end, both ends or in the middle, self-masking, MNAR through a
+cause that is not in the data, and, in a quarter of MAR columns, MAR driven
+by the column's best predictor (the case most easily mistaken for MNAR).
+Some datasets mix mechanisms across columns. On 1,800 test datasets made
+from 16 other real datasets, the best guess was right 75% of the time
+(MCAR 82%, MAR 74%, MNAR 70%). The probabilities are calibrated: answers
+given at over 90% were right 92% of the time. These test datasets had
+simulated gaps in real data; how well the model does on real gaps is not
+yet known, which is why the option is experimental.
+
+Formal results override the model for their column. An instrument test
+that finds MNAR makes the column MNAR, one that rules MNAR out sets its MNAR
+probability to zero, and gaps that follow a recorded column can't be MCAR.
+The data frame gets the "worst" mechanism among its columns: MNAR if any
+column is most likely MNAR, otherwise MAR if any is, otherwise MCAR.
+
+Each column's guess comes with a reason in plain words, from the data: for
+MAR, the recorded column its gaps follow most closely and in which
+direction; for MNAR, whether the missing values would be high or low, going
+by what the other columns predict for those rows. missr sees only names and
+numbers, so what the pattern means is for you to judge.
+
+The best guess is weakest when:
+
+- the column can't be predicted from the others. Self-masking then leaves
+  no trace at all \[10], so MNAR looks like MCAR;
+- values go missing at both extremes or in the middle;
+- data are missing by design along the column's best predictor (for
+  example, everyone under some age, where age predicts the value), which
+  looks like MNAR. When it matters, use an instrument.
+
 ## References
 
 [1] King G, Honaker J, Joseph A, Scheve K. Analyzing Incomplete Political Science Data: An Alternative
@@ -168,3 +235,11 @@ counterpart with equal fit. Journal of the Royal Statistical Society: Series B. 
 [6] Wang H, Lu Z, Liu Y. Score test for missing at random or not under logistic missingness models. Biometrics. 2023.
 
 [7] Breunig C. Testing missing at random using instrumental variables. Journal of Business & Economic Statistics. 2019.
+
+[8] Miao W, Tchetgen Tchetgen EJ. On varieties of doubly robust estimators under missingness not at random with a
+shadow variable. Biometrika. 2016;103(2):475-82.
+
+[9] Mohan K, Pearl J. On the testability of models with missing data. Proceedings of AISTATS. 2014;33:643-50.
+
+[10] Berrett TB, Samworth RJ. Optimal nonparametric testing of Missing Completely At Random, and its connections to
+compatibility. Annals of Statistics. 2023;51(5):2170-93.

@@ -59,6 +59,34 @@ res.next_steps       # what would help, when missr can't tell
 res.mar.tests        # a DataFrame of every test
 ```
 
+### A best guess (experimental)
+
+When missr can't tell, add `model=True` for a best guess from a model
+learned on thousands of datasets with known mechanisms:
+
+```python
+res = missr(load_dataset("companydata"), model=True)
+res.mechanism        # 'MNAR'
+res.probability      # 0.66, its estimated probability
+res.columns          # per column with gaps: probabilities, and the reason
+```
+
+It says why, in terms of the data: here, going by the other columns, the
+missing values of `employees` would be lower than the recorded ones, so low
+values seem to be the ones going missing. A best guess is never called
+confident: the data alone can't tell MAR from
+MNAR for certain. On 1,800 test datasets made by removing values, under
+known rules, from 16 real datasets the model never saw, it was right 75% of
+the time, and answers given at over 90% were right 92% of the time:
+
+| Right, 1,800 held-out datasets, no instrument | MCAR | MAR | MNAR | All |
+|---|---|---|---|---|
+| missr 2.1.0 | 88% | 64% | 38% | 61% |
+| missr 2.3.0, `model=True` | 82% | 74% | 70% | 75% |
+
+It is experimental because it was checked on simulated gaps in real data,
+not yet on real gaps.
+
 Add `verbose=True` (or call `res.summary(verbose=True)`) to see the
 statistics behind the verdict. You can also run the individual tests:
 

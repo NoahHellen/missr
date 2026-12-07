@@ -6,9 +6,11 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
+import pandas as pd
 
 from . import _format as fmt
-from ._checks import check_alpha, check_input, check_verbose
+from ._checks import check_alpha, check_input, check_model, check_verbose
+from ._likely import empty_columns, likely_mechanism, likely_verdict, step_summary_model
 from ._mar import MarResult, mar
 from ._mcar import McarResult, mcar
 
@@ -22,8 +24,19 @@ class MissrResult:
     verdict : str
         The verdict.
     mechanism : str or None
-        ``"MCAR"``, ``"MAR"`` or ``"MNAR"`` when missr is confident, otherwise
-        None.
+        ``"MCAR"``, ``"MAR"`` or ``"MNAR"``: the confident answer if there is
+        one, otherwise the model's best guess with ``model=True``. None if
+        neither gives an answer.
+    probability : float
+        The estimated probability of `mechanism` for a best guess; NaN when
+        missr is confident or ``model=False``.
+    confident : bool
+        True when formal tests back `mechanism`.
+    columns : pandas.DataFrame
+        One row per classified column with gaps: ``variable``, ``likely`` (its
+        most likely mechanism) and the probabilities ``MCAR``, ``MAR`` and
+        ``MNAR``, and ``reason``: why, in terms of the data. Empty when
+        ``model=False``.
     next_steps : list of str
         What would let missr give a confident answer, as lines of text (empty
         when nothing would help or it is already confident).
@@ -31,17 +44,21 @@ class MissrResult:
         The full :func:`mcar` result.
     mar : MarResult
         The full :func:`mar` result.
-    alpha, instrument, verbose
+    alpha, instrument, model, verbose
         The arguments used.
     """
 
     verdict: str
     mechanism: str | None
+    probability: float
+    confident: bool
+    columns: pd.DataFrame
     next_steps: list
     mcar: McarResult
     mar: MarResult
     alpha: float
     instrument: dict = field(default_factory=dict)
+    model: bool = False
     verbose: bool = False
 
     def summary(self, verbose: bool | None = None) -> str:
@@ -51,6 +68,7 @@ class MissrResult:
             "MCAR (Little's test):",
             "Gaps follow a recorded column:",
             f"MNAR ({_mnar_test_label(self.mar)}):",
+            "Learned model, per column:",
         ]
         width = max(len(s) for s in labels)
         lines = [
@@ -59,21 +77,30 @@ class MissrResult:
             f"  {labels[0].ljust(width)} {_step_summary_mcar(self.mcar)}",
             f"  {labels[1].ljust(width)} {_step_summary_link(self.mar)}",
             f"  {labels[2].ljust(width)} {_step_summary_mar(self.mar)}",
-            *self.next_steps,
         ]
+        for i, line in enumerate(step_summary_model(self.columns)):
+            label = labels[3] if i == 0 else ""
+            lines.append(f"  {label.ljust(width)} {line}")
+        lines += self.next_steps
+        hint = [MODEL_HINT] if not self.model and not self.confident else []
         if verbose:
+            if hint:
+                lines += ["", *hint]
             lines += ["", "-- MCAR: Little's test " + "-" * 52]
             lines += fmt.mcar_details(self.mcar)
             lines += ["", "-- MAR vs MNAR " + "-" * 60]
             lines += fmt.mar_details(self.mar)
         else:
-            lines += ["", fmt.VERBOSE_HINT]
+            lines += ["", *hint, fmt.VERBOSE_HINT]
         return "\n".join(lines)
 
     def __str__(self) -> str:
         return self.summary()
 
     __repr__ = __str__
+
+
+MODEL_HINT = "For a best guess from a learned model, use model=True."
 
 
 def _mnar_test_label(mar_res: MarResult) -> str:
@@ -189,25 +216,28 @@ def combine_results(mcar_res: McarResult, mar_res: MarResult, alpha: float):
     return None, verdict, True
 
 
-def missr(data, instrument: dict | None = None, alpha: float = 0.01, verbose: bool = False) -> MissrResult:
+def missr(
+    data,
+    instrument: dict | None = None,
+    alpha: float = 0.01,
+    model: bool = False,
+    verbose: bool = False,
+) -> MissrResult:
     """Find how data went missing: MCAR, MAR or MNAR.
 
-    Runs :func:`mcar` and :func:`mar` on the same data and combines them into
-    a single verdict. It only names a mechanism when it is confident;
-    otherwise it says it can't tell, and what would help:
+    Runs :func:`mcar` and :func:`mar` on the same data and gives one verdict.
+    It names a mechanism only when formal tests back it: "MCAR (confident)",
+    "MAR (confident)" or "MNAR in `x` (confident)". MAR and MNAR need an
+    instrument for this. Otherwise it says what is unclear and what would
+    help.
 
-    * "MCAR (confident)", "MAR (confident)" or "MNAR in `x` (confident)".
-    * "Not MCAR, but can't tell whether it is MAR or MNAR": the gaps are not
-      random, but nothing rules MNAR in or out. An instrument would help.
-    * "The gaps look random (MCAR), but this isn't certain": no test found a
-      problem, but gaps that depend on the missing values themselves can look
-      random. An instrument would help.
-    * "Not enough data to tell": too few rows for the tests to find a
-      difference. More rows would help; an instrument would not.
-    * "Can't tell": a test could not be run, with the reason.
-
-    Without an instrument, missr never gives a confident MAR or MNAR, because
-    telling them apart needs one.
+    With ``model=True``, missr also runs a model learned from thousands of
+    datasets with known mechanisms. When the formal tests can't settle it, it
+    then gives the most likely mechanism with its estimated probability, e.g.
+    "Most likely MNAR in `x` (estimated probability 87%)". The data alone
+    can't prove MAR or MNAR, so this best guess is never called confident.
+    ``model=True`` is experimental: the model was checked on simulated gaps
+    in real data, not yet on real gaps.
 
     When missr is confident:
 
@@ -221,13 +251,19 @@ def missr(data, instrument: dict | None = None, alpha: float = 0.01, verbose: bo
       to find a difference of half a standard deviation, the gaps follow no
       recorded column, and instrument tests rule MNAR out.
 
-    Each test runs at level `alpha`, default 0.01. On 2,500 simulated
-    datasets, missr gave a wrong confident answer on fewer than 1%; when it
-    said "MNAR (confident)" with an instrument, it was right about 96% of the
-    time. An instrument is a fully recorded column that is linked to the
-    column with gaps but doesn't itself affect whether values go missing,
-    such as the same measurement from last year. See :func:`mar` for how the
-    tests work.
+    Each test runs at level `alpha`, default 0.01.
+
+    The model: for each column with gaps, missr computes 18 statistics
+    (Little's test on the column, the link check, the score test, index
+    sufficiency after Miao & Tchetgen Tchetgen 2016, steepness, and the cross
+    check of Mohan & Pearl 2014), and a multinomial logistic model turns them
+    into probabilities of MCAR, MAR and MNAR (``columns``). Trained on 4,500
+    datasets made from 32 real datasets, it was right on 75% of 1,800 test
+    datasets made from 16 other real datasets (missr 2.1.0: 61%); answers
+    given at over 90% were right 92% of the time. Formal results override
+    the model for their column. The data frame gets the "worst" mechanism
+    among its columns. See the R documentation of ``missr()`` for details and
+    limits.
 
     Parameters
     ----------
@@ -237,6 +273,9 @@ def missr(data, instrument: dict | None = None, alpha: float = 0.01, verbose: bo
         e.g. ``{"employees": "employees_last_year"}``. See :func:`mar`.
     alpha : float
         Significance level, default 0.01.
+    model : bool
+        If True, also run the learned model and give its best guess when the
+        formal tests can't settle the mechanism. Experimental. Default False.
     verbose : bool
         If True, also print the statistics, hypotheses and assumptions of both
         tests. Only affects printing.
@@ -248,25 +287,43 @@ def missr(data, instrument: dict | None = None, alpha: float = 0.01, verbose: bo
     Examples
     --------
     >>> from missr import missr, load_dataset
+    >>> res = missr(load_dataset("companydata"))
+    >>> res.mechanism, res.confident
+    (None, False)
+    >>> res = missr(load_dataset("companydata"), model=True)
+    >>> res.mechanism, res.confident
+    ('MNAR', False)
     >>> res = missr(load_dataset("companydata"),
     ...             instrument={"employees": "employees_last_year"})
-    >>> res.mechanism
-    'MNAR'
+    >>> res.mechanism, res.confident
+    ('MNAR', True)
     """
     check_input(data)
     check_alpha(alpha)
+    check_model(model)
     check_verbose(verbose)
 
     mar_res = mar(data, instrument=instrument, alpha=alpha)
     mcar_res = mcar(data, alpha=alpha)
     mechanism, verdict, show_help = combine_results(mcar_res, mar_res, alpha)
+    likely = likely_mechanism(check_input(data), mcar_res, mar_res, alpha) if model else None
+    confident = mechanism is not None
+    probability = math.nan
+    if not confident and likely is not None:
+        mechanism = likely["mechanism"]
+        probability = likely["probability"]
+        verdict = likely_verdict(likely)
     return MissrResult(
         verdict=verdict,
         mechanism=mechanism,
+        probability=probability,
+        confident=confident,
+        columns=empty_columns() if likely is None else likely["columns"],
         next_steps=fmt.next_steps(mar_res, "missr") if show_help else [],
         mcar=mcar_res,
         mar=mar_res,
         alpha=alpha,
         instrument=mar_res.instrument,
+        model=bool(model),
         verbose=bool(verbose),
     )

@@ -1,6 +1,8 @@
 import math
+import warnings
 from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -20,6 +22,8 @@ def test_input_checks(data):
         missr(data["pollutionlevels"], alpha=2)
     with pytest.raises(ValueError, match="`verbose` must be"):
         missr(data["pollutionlevels"], verbose=None)
+    with pytest.raises(ValueError, match="`model` must be"):
+        missr(data["pollutionlevels"], model=None)
     with pytest.raises(TypeError, match="`instrument` must be a dict"):
         missr(data["companydata"], instrument="employees_last_year")
 
@@ -107,16 +111,34 @@ def test_says_why_it_cant_tell_and_whether_help_exists():
     )
 
 
-def test_prints_verdict_both_steps_and_what_would_help(data):
+def test_by_default_names_no_mechanism_it_isnt_confident_of(data):
     res = missr(data["companydata"])
     assert res.mechanism is None
+    assert not res.confident
+    assert math.isnan(res.probability)
+    assert len(res.columns) == 0
+    assert not res.model
+    assert res.verdict.startswith("Not MCAR, but can't tell whether it is MAR or MNAR")
     out = str(res)
-    assert "Not MCAR, but can't tell whether it is MAR or MNAR" in out
+    assert "Learned model" not in out
+    assert "use model=True" in out
+    assert "use model=True" not in str(missr(data["companydata"], instrument=INST))
+
+
+def test_model_prints_verdict_both_steps_and_what_would_help(data):
+    res = missr(data["companydata"], model=True)
+    assert res.mechanism == "MNAR"
+    assert not res.confident
+    out = str(res)
+    assert "MNAR in `employees` (estimated probability" in out
+    assert "best guess" in res.verdict
+    assert "Learned model, per column:     `product_rating`: MCAR" in out
     assert "MCAR (Little's test):          not MCAR (p < 0.001)" in out
     assert "MNAR (score test):" in out
     assert "What would help" in out
     assert 'Try: missr(data, instrument={"employees": "employees_last_year"})' in out
     assert "use verbose=True" in out
+    assert "use model=True" not in out
 
 
 def test_verbose_prints_both_tests(data):
@@ -135,12 +157,18 @@ def test_verbose_prints_both_tests(data):
 def test_matches_r_printed_output(data):
     # Line-for-line the R print, apart from the R-to-Python call syntax.
     expected = """\
-Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found
-nothing, but it isn't strong enough here to rule MNAR out.
+Leaning towards MAR (estimated probability 51%): whether a value of `rbc`
+is missing seems to depend on values that were recorded, not on the missing
+values. `rbc` is missing more often where `age` is lower (`age` averages
+16.5 where `rbc` is missing, against 49.7 where it was recorded). MNAR is
+also possible (49%). This is a best guess learned from thousands of
+datasets with known mechanisms, not a proof: the data alone can't settle
+it.
 
   MCAR (Little's test):          no difference found, too little data (p = 0.029, power 5%)
   Gaps follow a recorded column: yes (smallest adjusted p = 0.0066)
   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.31)
+  Learned model, per column:     `rbc`: MAR 51% (MNAR 49%, MCAR 0%)
 
 What would help:
 - An instrument for `rbc`. An instrument is a fully recorded column that is
@@ -150,13 +178,70 @@ What would help:
   No candidate in your data for `rbc`: consider adding one.
 
 For the statistics behind this, use verbose=True."""
-    assert str(missr(data["healthcheck"])) == expected
+    assert str(missr(data["healthcheck"], model=True)) == expected
 
 
 def test_labels_example_datasets(data):
-    assert missr(data["pollutionlevels"]).verdict.startswith("Not enough data to tell")
-    assert missr(data["healthcheck"]).verdict.startswith("Not MCAR, but can't tell")
-    assert missr(data["companydata"], instrument=INST).mechanism == "MNAR"
+    assert missr(data["pollutionlevels"], model=True).mechanism == "MCAR"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert missr(data["animalhealth"], model=True).mechanism == "MCAR"
+    assert missr(data["healthcheck"], model=True).mechanism in ("MAR", "MNAR")
+    assert list(missr(data["companydata"], model=True).columns["likely"]) == ["MCAR", "MNAR"]
+    res = missr(data["companydata"], instrument=INST)
+    assert res.mechanism == "MNAR"
+    assert res.confident
+    assert math.isnan(res.probability)
+
+
+def test_per_column_probabilities_sum_to_one(data):
+    res = missr(data["companydata"], model=True)
+    assert list(res.columns.columns) == ["variable", "likely", "MCAR", "MAR", "MNAR", "reason"]
+    assert list(res.columns["variable"]) == ["product_rating", "employees"]
+    sums = res.columns[["MCAR", "MAR", "MNAR"]].sum(axis=1)
+    assert sums.to_numpy() == pytest.approx([1.0, 1.0])
+    assert 0 < res.probability <= 1
+
+
+def test_model_says_why_in_terms_of_the_data(data):
+    res = missr(data["companydata"], model=True)
+    reasons = dict(zip(res.columns["variable"], res.columns["reason"]))
+    assert "look random" in reasons["product_rating"]
+    assert "low values seem to be the ones going missing" in reasons["employees"]
+    assert reasons["employees"] in res.verdict
+    res = missr(data["healthcheck"], model=True)
+    assert "`rbc` is missing more often where `age` is lower" in res.verdict
+
+
+def test_reason_names_the_level_of_a_categorical_driver():
+    rng = np.random.default_rng(1)
+    n = 400
+    df = pd.DataFrame({"age": rng.normal(50, 10, n), "group": rng.choice(["a", "b"], n)})
+    df["income"] = 2 * df["age"] + rng.normal(size=n)
+    df.loc[(df["group"] == "b") & (rng.uniform(size=n) < 0.5), "income"] = np.nan
+    from missr._likely import column_reason
+    from missr._checks import prepare_data
+
+    reason = column_reason("income", "MAR", prepare_data(df))
+    assert reason.startswith('`income` is missing more often when `group` is "b"')
+
+
+def test_formal_tests_override_the_model(data):
+    res = missr(data["companydata"], instrument=INST, model=True)
+    emp = res.columns[res.columns["variable"] == "employees"].iloc[0]
+    assert (emp["MCAR"], emp["MAR"], emp["MNAR"]) == (0.0, 0.0, 1.0)
+
+
+def test_says_when_the_model_has_nothing_to_go_on():
+    rng = np.random.default_rng(1)
+    df = pd.DataFrame({"x": pd.Categorical(list("abc") * 40), "y": rng.normal(size=120)})
+    df.loc[:9, "x"] = np.nan
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res = missr(df, model=True)
+    assert len(res.columns) == 0
+    assert not res.confident
+    assert math.isnan(res.probability)
 
 
 def test_accepts_polars_style_frames(data):
@@ -164,14 +249,16 @@ def test_accepts_polars_style_frames(data):
         def to_pandas(self):
             return data["healthcheck"]
 
-    assert missr(Frame()).verdict.startswith("Not MCAR, but can't tell")
+    assert missr(Frame(), model=True).verdict.startswith("Leaning towards MAR")
 
 
-def test_missr_gives_no_mechanism_when_missingness_bends():
+def test_missr_isnt_confident_when_missingness_bends():
     from test_mar import bending_mar_data
 
-    res = missr(bending_mar_data())
-    assert res.mechanism is None
-    assert res.verdict.startswith("Not MCAR, but can't tell whether it is MAR or MNAR")
-    assert "curved way" in res.verdict
+    # Missing by design below x = 8, where x predicts y: the case most easily
+    # mistaken for MNAR. The best guess may be wrong; it must not be
+    # confident, and the score test must say why it is unclear.
+    res = missr(bending_mar_data(), model=True)
+    assert not res.confident
+    assert "curved way" in res.mar.verdict
     assert "MNAR or MAR, unclear" in str(res)

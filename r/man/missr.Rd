@@ -4,7 +4,7 @@
 \alias{missr}
 \title{Find how data went missing: MCAR, MAR or MNAR}
 \usage{
-missr(data, instrument = NULL, alpha = 0.01, verbose = FALSE)
+missr(data, instrument = NULL, alpha = 0.01, model = FALSE, verbose = FALSE)
 }
 \arguments{
 \item{data}{A data frame.}
@@ -17,6 +17,10 @@ score test runs, and possible instruments are suggested.}
 \item{alpha}{Significance level, default \code{0.01}. missr only gives a
 confident answer when a test passes this level.}
 
+\item{model}{If \code{TRUE}, also run the learned model and give its best guess
+when the formal tests can't settle the mechanism. Experimental. Default
+\code{FALSE}.}
+
 \item{verbose}{If \code{TRUE}, print the statistics, hypotheses and assumptions
 as well as the verdict. Only affects printing: the returned object always
 holds every number.}
@@ -24,36 +28,42 @@ holds every number.}
 \value{
 An object of class \code{missr_result}, a list with:
 \item{verdict}{The verdict.}
-\item{mechanism}{\code{"MCAR"}, \code{"MAR"} or \code{"MNAR"} when missr is confident,
-otherwise \code{NA}.}
+\item{mechanism}{\code{"MCAR"}, \code{"MAR"} or \code{"MNAR"}: the confident answer if
+there is one, otherwise the model's best guess with \code{model = TRUE}.
+\code{NA} if neither gives an answer.}
+\item{probability}{The estimated probability of \code{mechanism} for a best
+guess; \code{NA} when missr is confident or \code{model = FALSE}.}
+\item{confident}{\code{TRUE} when formal tests back \code{mechanism}.}
+\item{columns}{A \code{\link[tibble:tibble]{tibble::tibble()}} with one row per classified column
+with gaps: \code{variable}, \code{likely} (its most likely mechanism) and the
+probabilities \code{MCAR}, \code{MAR} and \code{MNAR}, and \code{reason}: why, in terms
+of the data. Empty when \code{model = FALSE}.}
 \item{next_steps}{What would let missr give a confident answer, as lines
 of text (empty when nothing would help or it is already confident).}
 \item{mcar}{The full \code{\link[=mcar]{mcar()}} result.}
 \item{mar}{The full \code{\link[=mar]{mar()}} result.}
-\item{alpha, instrument, verbose}{The arguments used.}
+\item{alpha, instrument, model, verbose}{The arguments used.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
 
 \code{missr()} is the one-call entry point to the package. It runs \code{\link[=mcar]{mcar()}} and
-\code{\link[=mar]{mar()}} on the same data and combines them into a single verdict. It only
-names a mechanism when it is confident; otherwise it says it can't tell,
-and what would help:
-\itemize{
-\item "MCAR (confident)", "MAR (confident)" or "MNAR in \code{x} (confident)".
-\item "Not MCAR, but can't tell whether it is MAR or MNAR": the gaps are not
-random, but nothing rules MNAR in or out. An instrument would help.
-\item "The gaps look random (MCAR), but this isn't certain": no test found a
-problem, but gaps that depend on the missing values themselves can look
-random. An instrument would help.
-\item "Not enough data to tell": too few rows for the tests to find a
-difference. More rows would help; an instrument would not.
-\item "Can't tell": a test could not be run, with the reason.
-}
+\code{\link[=mar]{mar()}} on the same data and gives one verdict. It names a mechanism only
+when formal tests back it: "MCAR (confident)", "MAR (confident)" or "MNAR
+in \code{x} (confident)". MAR and MNAR need an instrument for this. Otherwise
+it says what is unclear and what would help.
 
-Without an instrument, missr never gives a confident MAR or MNAR, because
-telling them apart needs one. Set \code{verbose = TRUE} to also see the
-statistics, hypotheses and assumptions of both tests.
+With \code{model = TRUE}, missr also runs a model learned from thousands of
+datasets with known mechanisms. When the formal tests can't settle it, it
+then gives the most likely mechanism with its estimated probability, e.g.
+"Most likely MNAR in \code{x} (estimated probability 87\%)", "Probably MAR
+(68\%)" or "Leaning towards MCAR (55\%), but MNAR is also possible (40\%)".
+The data alone can't prove MAR or MNAR, so this best guess is never called
+confident. \code{model = TRUE} is experimental: the model was checked on
+simulated gaps in real data, not yet on real gaps.
+
+Set \code{verbose = TRUE} to also see the statistics, hypotheses and
+assumptions of the tests.
 }
 \details{
 \strong{When missr is confident.}
@@ -69,10 +79,56 @@ to find a difference of half a standard deviation, the gaps follow no
 recorded column, and instrument tests rule MNAR out.
 }
 
-Each test runs at level \code{alpha}, default 0.01. On 2,500 simulated
-datasets, missr gave a wrong confident answer on fewer than 1\%; when it
-said "MNAR (confident)" with an instrument, it was right about 96\% of the
-time.
+Each test runs at level \code{alpha}, default 0.01.
+
+\strong{The model (\code{model = TRUE}).} For each column with gaps, missr computes 18
+statistics that carry information about how its values went missing, and
+a multinomial logistic model turns them into probabilities of MCAR, MAR
+and MNAR (\code{columns} in the result). Besides Little's test, the link check
+and the score test, the statistics include:
+\itemize{
+\item \emph{Index sufficiency.} If values go missing because of their own size
+(self-masking), whether a value is missing depends on the recorded
+columns only through the column's predicted value (every recorded column
+acts as a shadow variable; Miao & Tchetgen Tchetgen 2016). Under MAR it
+depends on whichever columns drive it.
+\item \emph{Steepness.} Under self-masking, missingness can only change with the
+predicted value as fast as the noise around that prediction allows. A
+sharper step points to MAR.
+\item \emph{The cross check.} With two or more columns with gaps, MAR implies that
+whether one column is missing is unrelated to the other columns' values
+once the fully recorded columns are known (Mohan & Pearl 2014).
+}
+
+The model was trained on 4,500 datasets made by removing values, under
+known and varied rules, from 32 real datasets (mostly from OpenML). On
+1,800 test datasets from 16 other real datasets, its best guess was right
+75\% of the time (MCAR 82\%, MAR 74\%, MNAR 70\%), against 61\% for missr
+2.1.0. The probabilities are calibrated: answers given at over 90\% were
+right 92\% of the time. Formal results override the model for their
+column: an instrument test that finds MNAR makes the column MNAR, one
+that rules MNAR out sets its MNAR probability to zero, and gaps that
+follow a recorded column can't be MCAR.
+
+Each column also gets a reason in plain words, from the data: for MAR,
+the recorded column its gaps follow most closely and how (e.g. "\code{income}
+is missing more often where \code{age} is higher"); for MNAR, whether the
+missing values would be high or low going by the other columns. The
+verdict includes the reasons for the columns that decide it. missr only
+sees column names and numbers; what the pattern means (older people
+skipping questions about money, say) is for you to judge.
+
+The data frame gets the "worst" mechanism among its columns: MNAR if any
+column is most likely MNAR, otherwise MAR if any is, otherwise MCAR. Its
+probability is that of the column deciding it.
+
+\strong{Limits.} The best guess learns which patterns usually go with which
+mechanism; it can't see the missing values. It is weakest when a column
+can't be predicted from the others (then self-masking leaves no trace;
+Berrett & Samworth 2023), when values go missing at both extremes or in
+the middle, and when data are missing by design along the column's best
+predictor (e.g. everyone under some age), which looks like MNAR. Columns
+with gaps that are factors with more than two levels are not classified.
 
 See \code{\link[=mar]{mar()}} for what an instrument is and how the tests work, and
 \code{\link[=mcar]{mcar()}} for Little's test.
@@ -80,10 +136,30 @@ See \code{\link[=mar]{mar()}} for what an instrument is and how the tests work, 
 \examples{
 missr(pollutionlevels)
 
+missr(companydata)
+
+# The learned model's best guess (experimental)
+res <- missr(companydata, model = TRUE)
+res$mechanism
+res$probability
+res$columns
+
 res <- missr(companydata, instrument = c(employees = "employees_last_year"))
 res
 res$mechanism
 print(res, verbose = TRUE)
+}
+\references{
+Miao W, Tchetgen Tchetgen EJ. On varieties of doubly robust estimators
+under missingness not at random with a shadow variable. Biometrika.
+2016;103(2):475-82. \doi{10.1093/biomet/asw016}
+
+Mohan K, Pearl J. On the testability of models with missing data.
+Proceedings of AISTATS. 2014;33:643-50.
+
+Berrett TB, Samworth RJ. Optimal nonparametric testing of Missing
+Completely At Random and its connections to compatibility. Annals of
+Statistics. 2023;51(5):2170-93. \doi{10.1214/23-AOS2326}
 }
 \seealso{
 \code{\link[=mcar]{mcar()}} and \code{\link[=mar]{mar()}} for the individual tests.

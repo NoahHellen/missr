@@ -90,6 +90,18 @@ mcar <- function(data, alpha = 0.01, verbose = FALSE, debug = FALSE) {
     )
     y <- y[!constant]
   }
+  # A column that is an exact combination of others (e.g. a total next to
+  # its parts) makes (hat{Sigma}) singular too, and adds nothing to (d^2).
+  # Find such columns on the fully recorded rows and leave them out.
+  aliased <- aliased_columns(y)
+  if (length(aliased)) {
+    warning(
+      "Left out of Little's test (an exact combination of other columns): ",
+      paste0("`", aliased, "`", collapse = ", "), ".",
+      call. = FALSE
+    )
+    y <- y[setdiff(names(y), aliased)]
+  }
   if (ncol(y) == 0 || !anyNA(y)) {
     return(new_missr_mcar(
       NA_real_, NA_integer_, NA_real_, NA_integer_, NA_real_, alpha, verbose
@@ -106,8 +118,18 @@ mcar <- function(data, alpha = 0.01, verbose = FALSE, debug = FALSE) {
 
   # MLE with EM algorithm for (hat{mu}) and (hat{Sigma})
   s <- norm::prelim.norm(data.matrix(y))
-  theta <- norm::em.norm(s, showits = FALSE)
-  fit <- norm::getparam.norm(s = s, theta = theta)
+  fit <- tryCatch(
+    {
+      theta <- norm::em.norm(s, showits = FALSE)
+      norm::getparam.norm(s = s, theta = theta)
+    },
+    error = function(e) NULL
+  )
+  if (is.null(fit) || anyNA(fit$sigma) || anyNA(fit$mu)) {
+    return(new_missr_mcar(
+      NA_real_, NA_integer_, NA_real_, NA_integer_, NA_real_, alpha, verbose
+    ))
+  }
   mu <- fit$mu
   sigma <- fit$sigma
   colnames(sigma) <- rownames(sigma) <- colnames(y)
@@ -165,6 +187,21 @@ mcar <- function(data, alpha = 0.01, verbose = FALSE, debug = FALSE) {
   power <- mcar_power(ind, df, alpha)
 
   new_missr_mcar(d2, df, p_val, total_miss, power, alpha, verbose)
+}
+
+# Columns that are exact linear combinations of earlier columns, judged on
+# the rows where every column is recorded (centred, so a constant offset
+# counts too). Uses R's default QR, like build_design(). Needs more fully
+# recorded rows than columns; otherwise nothing is flagged.
+aliased_columns <- function(y) {
+  cc <- as.matrix(y[stats::complete.cases(y), , drop = FALSE])
+  if (nrow(cc) <= ncol(cc) + 1) {
+    return(character(0))
+  }
+  cc <- sweep(cc, 2, colMeans(cc))
+  q <- qr(cc)
+  keep <- sort(q$pivot[seq_len(q$rank)])
+  colnames(cc)[-keep]
 }
 
 # Effect size Little's test must be able to detect before missr calls the

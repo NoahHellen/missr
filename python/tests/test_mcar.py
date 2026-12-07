@@ -116,3 +116,27 @@ def test_mcar_gives_nan_when_no_gaps_are_left():
     assert np.isnan(res.p_value)
     assert "Could not test" in res.verdict
     assert "degrees of freedom: NA" in res.summary(verbose=True)
+
+
+def test_mcar_leaves_out_exact_combinations_of_other_columns():
+    # `total` = `a` + `b` made Sigma singular and crashed R's EM fit.
+    import warnings
+
+    import numpy as np
+    import pandas as pd
+
+    from missr import mcar
+
+    rng = np.random.default_rng(3)
+    n = 200
+    d = pd.DataFrame({"a": rng.normal(size=n), "b": rng.normal(size=n), "c": rng.normal(size=n)})
+    d["total"] = d["a"] + d["b"]
+    d.loc[rng.choice(n, 40, replace=False), "c"] = np.nan
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        res = mcar(d)
+    assert any("exact combination of other columns" in str(x.message) for x in w)
+    assert np.isfinite(res.p_value)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert res.statistic == mcar(d[["a", "b", "c"]]).statistic
