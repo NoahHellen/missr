@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">missr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.3.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,50 @@
       <small>Source: <a href="https://github.com/NoahHellen/missr/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="2.3.0" id="missr-230">missr 2.3.0<a class="anchor" aria-label="anchor" href="#missr-230"></a></h2>
+<p>New, experimental: <code>missr(model = TRUE)</code> gives a best guess with an estimated probability when the formal tests can’t settle the mechanism, from a model learned on thousands of datasets with known mechanisms. The default is unchanged: without <code>model = TRUE</code>, missr only names a mechanism when it is confident.</p>
+<table class="table"><colgroup><col width="20%"><col width="20%"><col width="20%"><col width="20%"><col width="20%"></colgroup><thead><tr><th>Without an instrument, 1,800 held-out datasets</th>
+<th>MCAR (515)</th>
+<th>MAR (583)</th>
+<th>MNAR (702)</th>
+<th>All</th>
+</tr></thead><tbody><tr><td>missr 2.1.0</td>
+<td>453 (88%)</td>
+<td>375 (64%)</td>
+<td>268 (38%)</td>
+<td>1,096 (61%)</td>
+</tr><tr><td>missr 2.2.0, and 2.3.0 by default (never guesses)</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr><tr><td>missr 2.3.0, <code>model = TRUE</code>
+</td>
+<td>423 (82%)</td>
+<td>434 (74%)</td>
+<td>492 (70%)</td>
+<td>1,349 (75%)</td>
+</tr></tbody></table><p>The held-out datasets were made by removing values, under known rules, from 16 real datasets the model never saw. Answers given at over 90% probability were right 92% of the time. On the 60 shipped benchmarks (<code>missr_benchmarks</code>) the best guess is right on 59 without an instrument.</p>
+<div class="section level3">
+<h3 id="new-features-2-3-0">New features<a class="anchor" aria-label="anchor" href="#new-features-2-3-0"></a></h3>
+<ul><li>
+<code>missr(model = TRUE)</code>. For each column with gaps, missr computes 18 statistics and a multinomial logistic model turns them into probabilities of MCAR, MAR and MNAR. The result has the most likely mechanism in <code>mechanism</code>, its estimated probability in <code>probability</code>, and the per-column probabilities in <code>columns</code>; the printout adds a “Learned model, per column” line. Verdicts say how sure the guess is: “Most likely MNAR in <code>x</code> (estimated probability 87%)”, “Probably MAR (68%)”, or “Leaning towards MCAR (55%)” with the runner-up. Each also says why, in terms of the data: for MAR, the recorded column the gaps follow most closely (“<code>rbc</code> is missing more often where <code>age</code> is lower (<code>age</code> averages 16.5 where <code>rbc</code> is missing, against 49.7 where it was recorded)”); for MNAR, whether the missing values would be high or low going by the other columns. These are also in <code>columns$reason</code>. A best guess is never called confident: check <code>confident</code> before treating it as settled. Besides Little’s test (run per column), the link check and the score test, the statistics include three new ones from the literature:
+<ul><li>index sufficiency: under self-masking, missingness depends on the recorded columns only through the column’s predicted value, as every recorded column is then a shadow variable (Miao &amp; Tchetgen Tchetgen 2016);</li>
+<li>steepness: under self-masking, missingness can only change with the predicted value as fast as the noise around it allows, so a sharper step points to MAR;</li>
+<li>the cross check: with two or more columns with gaps, MAR implies that whether one is missing is unrelated to the others’ values once the fully recorded columns are known (Mohan &amp; Pearl 2014).</li>
+</ul>
+The model was trained on 4,500 datasets made by removing values, under varied rules from the simulation literature, from 32 real datasets (mostly from OpenML), with mixed mechanisms across columns in some. Formal results override it for their column. The data frame gets the “worst” mechanism among its columns. The training and evaluation scripts are in <code>data-raw/mechanism_model/</code>. See <code><a href="../reference/missr.html">?missr</a></code> for the limits.</li>
+<li>
+<code><a href="../reference/missr.html">missr()</a></code> returns three new elements: <code>probability</code>, <code>confident</code> and <code>columns</code>. With the default <code>model = FALSE</code>, <code>probability</code> is <code>NA</code> and <code>columns</code> is empty.</li>
+<li>When missr isn’t confident and <code>model = FALSE</code>, the printout points to <code>model = TRUE</code>.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-2-3-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-2-3-0"></a></h3>
+<ul><li>
+<code><a href="../reference/mcar.html">mcar()</a></code> (and so <code><a href="../reference/missr.html">missr()</a></code>) no longer crashes when a column is an exact combination of others, e.g. a total next to its parts. Such columns are left out of Little’s test with a warning. Found on the vertebral column data from OpenML, where one angle is the sum of two others. If the EM fit still fails, the p-value is <code>NA</code> instead of an error.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="2.2.0" id="missr-220">missr 2.2.0<a class="anchor" aria-label="anchor" href="#missr-220"></a></h2><p class="text-muted">CRAN release: 2026-12-07</p>
 <p>missr now only names a mechanism when it is confident. Otherwise it says it can’t tell, and what would help. Testing on real datasets and 2,500 simulated ones showed that 2.1.0 often gave wrong answers with confidence: on the simulated data it was wrong 1,394 times without an instrument and 976 times with one. 2.2.0 was wrong 11 and 16 times.</p>
