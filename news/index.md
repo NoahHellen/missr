@@ -2,6 +2,8 @@
 
 ## missr 2.2.0
 
+CRAN release: 2026-12-07
+
 missr now only names a mechanism when it is confident. Otherwise it says
 it can’t tell, and what would help. Testing on real datasets and 2,500
 simulated ones showed that 2.1.0 often gave wrong answers with
