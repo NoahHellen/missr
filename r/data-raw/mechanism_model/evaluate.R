@@ -25,8 +25,10 @@ utils::write.csv(res, "data-raw/mechanism_model/results.csv", row.names = FALSE)
 
 cat("Held-out test datasets, missr(model = TRUE) without an instrument:\n")
 print(table(truth = res$truth, said = res$said))
-cat(sprintf("\nRight: %d of %d (%.1f%%)\n", sum(res$said == res$truth), nrow(res),
-  100 * mean(res$said == res$truth)))
+cat(sprintf(
+  "\nRight: %d of %d (%.1f%%)\n", sum(res$said == res$truth), nrow(res),
+  100 * mean(res$said == res$truth)
+))
 cat("\nRight, by estimated probability:\n")
 b <- cut(res$probability, c(0, 0.6, 0.8, 0.9, 1), include.lowest = TRUE)
 print(data.frame(
