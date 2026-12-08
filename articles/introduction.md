@@ -61,6 +61,7 @@ missr(healthcheck)
     ##   this year's.
     ##   No candidate in your data for `rbc`: consider adding one.
     ## 
+    ## For a best guess from a learned model, use model = TRUE.
     ## For the statistics behind this, use verbose = TRUE.
 
 ``` r
@@ -143,6 +144,41 @@ to the column with gaps that doesn’t affect whether values go missing.
 Without one it can’t tell MAR from MNAR, as above. See
 [`vignette("background")`](https://noahhellen.github.io/missr/articles/background.md)
 for why, and for what each test assumes.
+
+With `model = TRUE`,
+[`missr()`](https://noahhellen.github.io/missr/reference/missr.md) also
+gives a best guess when it can’t tell, from a model learned on thousands
+of datasets with known mechanisms (experimental):
+
+``` r
+
+missr(companydata, model = TRUE)
+```
+
+    ## Probably MNAR in `employees` (estimated probability 66%): whether a value
+    ## is missing seems to depend on the missing value itself. Going by the other
+    ## columns, the missing values of `employees` would be lower than the recorded
+    ## ones (about 194 on average, against 274), so low values seem to be the ones
+    ## going missing. This is a best guess learned from thousands of datasets with
+    ## known mechanisms, not a proof: the data alone can't settle it.
+    ## 
+    ##   MCAR (Little's test):          not MCAR (p < 0.001)
+    ##   Gaps follow a recorded column: yes (smallest adjusted p < 0.001)
+    ##   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.84)
+    ##   Learned model, per column:     `product_rating`: MCAR 72% (MNAR 27%, MAR 1%)
+    ##                                  `employees`: MNAR 66% (MAR 34%, MCAR 0%)
+    ## 
+    ## What would help:
+    ## - An instrument for `product_rating` and `employees`. An instrument is a
+    ##   fully recorded column that is linked to the column with gaps but doesn't
+    ##   itself affect whether values go missing. For example, last year's staff
+    ##   count is an instrument for this year's.
+    ##   Try: missr(data, instrument = c(employees = "employees_last_year"))
+    ##   Only if `employees_last_year` doesn't itself affect whether `employees`
+    ##   is missing.
+    ##   No candidate in your data for `product_rating`: consider adding one.
+    ## 
+    ## For the statistics behind this, use verbose = TRUE.
 
 This package also provides several toy datasets:
 

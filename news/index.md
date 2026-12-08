@@ -1,5 +1,82 @@
 # Changelog
 
+## missr 2.3.0
+
+CRAN release: 2026-12-07
+
+New, experimental: `missr(model = TRUE)` gives a best guess with an
+estimated probability when the formal tests can’t settle the mechanism,
+from a model learned on thousands of datasets with known mechanisms. The
+default is unchanged: without `model = TRUE`, missr only names a
+mechanism when it is confident.
+
+| Without an instrument, 1,800 held-out datasets | MCAR (515) | MAR (583) | MNAR (702) | All |
+|----|----|----|----|----|
+| missr 2.1.0 | 453 (88%) | 375 (64%) | 268 (38%) | 1,096 (61%) |
+| missr 2.2.0, and 2.3.0 by default (never guesses) | 0 | 0 | 0 | 0 |
+| missr 2.3.0, `model = TRUE` | 423 (82%) | 434 (74%) | 492 (70%) | 1,349 (75%) |
+
+The held-out datasets were made by removing values, under known rules,
+from 16 real datasets the model never saw. Answers given at over 90%
+probability were right 92% of the time. On the 60 shipped benchmarks
+(`missr_benchmarks`) the best guess is right on 59 without an
+instrument.
+
+### New features
+
+- `missr(model = TRUE)`. For each column with gaps, missr computes 18
+  statistics and a multinomial logistic model turns them into
+  probabilities of MCAR, MAR and MNAR. The result has the most likely
+  mechanism in `mechanism`, its estimated probability in `probability`,
+  and the per-column probabilities in `columns`; the printout adds a
+  “Learned model, per column” line. Verdicts say how sure the guess is:
+  “Most likely MNAR in `x` (estimated probability 87%)”, “Probably MAR
+  (68%)”, or “Leaning towards MCAR (55%)” with the runner-up. Each also
+  says why, in terms of the data: for MAR, the recorded column the gaps
+  follow most closely (“`rbc` is missing more often where `age` is lower
+  (`age` averages 16.5 where `rbc` is missing, against 49.7 where it was
+  recorded)”); for MNAR, whether the missing values would be high or low
+  going by the other columns. These are also in `columns$reason`. A best
+  guess is never called confident: check `confident` before treating it
+  as settled. Besides Little’s test (run per column), the link check and
+  the score test, the statistics include three new ones from the
+  literature:
+  - index sufficiency: under self-masking, missingness depends on the
+    recorded columns only through the column’s predicted value, as every
+    recorded column is then a shadow variable (Miao & Tchetgen Tchetgen
+    2016);
+  - steepness: under self-masking, missingness can only change with the
+    predicted value as fast as the noise around it allows, so a sharper
+    step points to MAR;
+  - the cross check: with two or more columns with gaps, MAR implies
+    that whether one is missing is unrelated to the others’ values once
+    the fully recorded columns are known (Mohan & Pearl 2014).
+
+  The model was trained on 4,500 datasets made by removing values, under
+  varied rules from the simulation literature, from 32 real datasets
+  (mostly from OpenML), with mixed mechanisms across columns in some.
+  Formal results override it for their column. The data frame gets the
+  “worst” mechanism among its columns. The training and evaluation
+  scripts are in `data-raw/mechanism_model/`. See
+  [`?missr`](https://noahhellen.github.io/missr/reference/missr.md) for
+  the limits.
+- [`missr()`](https://noahhellen.github.io/missr/reference/missr.md)
+  returns three new elements: `probability`, `confident` and `columns`.
+  With the default `model = FALSE`, `probability` is `NA` and `columns`
+  is empty.
+- When missr isn’t confident and `model = FALSE`, the printout points to
+  `model = TRUE`.
+
+### Bug fixes
+
+- [`mcar()`](https://noahhellen.github.io/missr/reference/mcar.md) (and
+  so [`missr()`](https://noahhellen.github.io/missr/reference/missr.md))
+  no longer crashes when a column is an exact combination of others,
+  e.g. a total next to its parts. Such columns are left out of Little’s
+  test with a warning. Found on the vertebral column data from OpenML,
+  where one angle is the sum of two others. If the EM fit still fails,
+  the p-value is `NA` instead of an error.
+
 ## missr 2.2.0
 
 CRAN release: 2026-12-07
