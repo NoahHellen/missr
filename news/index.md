@@ -1,5 +1,26 @@
 # Changelog
 
+## missr 2.3.1
+
+[`missr()`](https://noahhellen.github.io/missr/reference/missr.md) now
+prints in plain words, for readers new to missing data. The print-out:
+
+- explains what MCAR, MAR and MNAR mean;
+- gives the answer;
+- says what missr found in the data, each finding with the mechanism it
+  points to and a possible cause in terms of the columns. For example:
+  “`score` is missing only where `dis_severity` is”High” (6 of 20 rows)
+  … It fits MAR: something about rows where `dis_severity` is “High” may
+  stop `score` being recorded”, then “Rows where `dis_severity` is”High”
+  also have the highest recorded `score` … So the missing values of
+  `score` were probably high too. That fits MNAR as well”;
+- says what the answer means for handling the gaps (whether dropping
+  rows is safe, when to impute, when to run a sensitivity analysis).
+
+The findings are also returned as `findings`. The tests and their
+numbers moved to `verbose = TRUE`, which prints as before. The verdict,
+mechanism and every test result are unchanged.
+
 ## missr 2.3.0
 
 CRAN release: 2026-12-07

@@ -12,9 +12,12 @@ missr tests how your data went missing:
   the data missing at random (MAR), or is there evidence they are
   missing not at random (MNAR)? Both names run the same tests.
 
-Every function prints a short verdict. When missr can’t tell, it says so
-and says what would help. Add `verbose = TRUE` to see the statistics
-behind it.
+[`missr()`](https://noahhellen.github.io/missr/reference/missr.md)
+prints in plain words: what MCAR, MAR and MNAR mean, its answer, what it
+found in your data (which column the gaps follow, whether the missing
+values were probably high or low) and what that means for how you handle
+the gaps. When missr can’t tell, it says so and says what would help.
+Add `verbose = TRUE` to see the tests and their numbers instead.
 
 ## Installation
 
@@ -40,12 +43,37 @@ remotes::install_github("NoahHellen/missr")
 library(missr)
 
 missr(healthcheck)
-#> Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found
-#> nothing, but it isn't strong enough here to rule MNAR out.
+#> Values can go missing in three ways:
+#>   MCAR  Missing completely at random: pure chance decides which values
+#>         are lost, like a coin toss.
+#>   MAR   Missing at random (despite the name, not pure chance): the gaps
+#>         depend on other columns you recorded. For example, older people
+#>         skip a question more often.
+#>   MNAR  Missing not at random: the gaps depend on the missing values
+#>         themselves. For example, people with high incomes don't report
+#>         their income.
 #> 
-#>   MCAR (Little's test):          no difference found, too little data (p = 0.029, power 5%)
-#>   Gaps follow a recorded column: yes (smallest adjusted p = 0.0066)
-#>   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.31)
+#> Answer: not pure chance, so not MCAR. Something decides which values go
+#> missing, but missr can't tell whether it is other columns you recorded
+#> (MAR) or the missing values themselves (MNAR).
+#> 
+#> What missr found:
+#> 
+#> 1. `rbc` is missing more often where `age` is lower (`age` averages 16.5
+#>    where `rbc` is missing, against 49.7 where it was recorded).
+#>    - So it isn't MCAR: pure chance wouldn't make the gaps follow `age`.
+#>    - It fits MAR: something linked to lower `age` may stop `rbc` being
+#>      recorded, whatever its value.
+#>    - It could still be MNAR, if the values of `rbc` themselves decide what
+#>      goes missing. missr's check found no sign of this, but isn't strong
+#>      enough here to rule it out.
+#> 
+#> What this means for you:
+#>   Don't just drop the rows with gaps: the rows left may not represent the
+#>   whole data. Filling the gaps in using the other columns (multiple
+#>   imputation, e.g. the mice package) handles MAR. In case it is MNAR, also
+#>   check how much your results change if the missing values were higher or
+#>   lower than the filled-in ones (a sensitivity analysis).
 #> 
 #> What would help:
 #> - An instrument for `rbc`. An instrument is a fully recorded column that is
@@ -54,8 +82,8 @@ missr(healthcheck)
 #>   this year's.
 #>   No candidate in your data for `rbc`: consider adding one.
 #> 
-#> For a best guess from a learned model, use model = TRUE.
-#> For the statistics behind this, use verbose = TRUE.
+#> For missr's best guess, use model = TRUE.
+#> For the tests and numbers behind this, use verbose = TRUE.
 ```
 
 [`missr()`](https://noahhellen.github.io/missr/reference/missr.md) runs
@@ -93,12 +121,64 @@ MAR, so it suggests an *instrument*:
 ``` r
 
 missr(companydata)
-#> Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found
-#> nothing, but it isn't strong enough here to rule MNAR out.
+#> Values can go missing in three ways:
+#>   MCAR  Missing completely at random: pure chance decides which values
+#>         are lost, like a coin toss.
+#>   MAR   Missing at random (despite the name, not pure chance): the gaps
+#>         depend on other columns you recorded. For example, older people
+#>         skip a question more often.
+#>   MNAR  Missing not at random: the gaps depend on the missing values
+#>         themselves. For example, people with high incomes don't report
+#>         their income.
 #> 
-#>   MCAR (Little's test):          not MCAR (p < 0.001)
-#>   Gaps follow a recorded column: yes (smallest adjusted p < 0.001)
-#>   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.84)
+#> Answer: not pure chance, so not MCAR. Something decides which values go
+#> missing, but missr can't tell whether it is other columns you recorded
+#> (MAR) or the missing values themselves (MNAR).
+#> 
+#> What missr found:
+#> 
+#> 1. `employees` is missing more often where `employees_last_year` is lower
+#>    (`employees_last_year` averages 189.9 where `employees` is missing,
+#>    against 276.9 where it was recorded).
+#>    - So it isn't MCAR: pure chance wouldn't make the gaps follow
+#>      `employees_last_year`.
+#>    - It fits MAR: something linked to lower `employees_last_year` may stop
+#>      `employees` being recorded, whatever its value.
+#> 
+#> 2. `employees_last_year` also predicts `employees`: where
+#>    `employees_last_year` is higher, `employees` tends to be higher. So the
+#>    missing values of `employees` were probably low (about 194.7 on average,
+#>    going by `employees_last_year`, against 274.1 for the recorded ones).
+#>    - That fits MNAR as well: low values of `employees` themselves may be
+#>      what goes unrecorded.
+#>    - missr's check found no sign of this, but isn't strong enough here to
+#>      rule it out.
+#> 
+#> Which is right depends on why `employees` is missing: because of lower
+#> `employees_last_year` (MAR), or because the values were low (MNAR). How the
+#> data were collected usually settles this.
+#> 
+#> 3. The gaps in `product_rating` are spread evenly. About 10% of its values
+#>    are missing, and rows with a gap look like complete rows, with similar
+#>    values in the other columns.
+#>    - That fits MCAR. It's what pure chance looks like: for example, a
+#>      recording failing now and then for reasons unrelated to the values.
+#>    - No sign of MAR: the gaps don't follow any of the other columns. If
+#>      gaps were more common for some values of another column, that would
+#>      point to MAR.
+#> 
+#> 4. missr can't rule out MNAR for `product_rating`. If values went missing
+#>    because they were extreme (say, too high to measure), the gaps could
+#>    still look evenly spread.
+#>    - missr's check found no sign of MNAR, but isn't strong enough here to
+#>      rule it out.
+#> 
+#> What this means for you:
+#>   Don't just drop the rows with gaps: the rows left may not represent the
+#>   whole data. Filling the gaps in using the other columns (multiple
+#>   imputation, e.g. the mice package) handles MAR. In case it is MNAR, also
+#>   check how much your results change if the missing values were higher or
+#>   lower than the filled-in ones (a sensitivity analysis).
 #> 
 #> What would help:
 #> - An instrument for `product_rating` and `employees`. An instrument is a
@@ -110,8 +190,8 @@ missr(companydata)
 #>   is missing.
 #>   No candidate in your data for `product_rating`: consider adding one.
 #> 
-#> For a best guess from a learned model, use model = TRUE.
-#> For the statistics behind this, use verbose = TRUE.
+#> For missr's best guess, use model = TRUE.
+#> For the tests and numbers behind this, use verbose = TRUE.
 ```
 
 An instrument is a fully recorded column that is linked to the column
@@ -122,14 +202,60 @@ makes a firm skip the question. Naming it lets missr find the MNAR:
 ``` r
 
 missr(companydata, instrument = c(employees = "employees_last_year"))
-#> MNAR in `employees` (confident): whether a value is missing depends on the
-#> missing value itself.
+#> Values can go missing in three ways:
+#>   MCAR  Missing completely at random: pure chance decides which values
+#>         are lost, like a coin toss.
+#>   MAR   Missing at random (despite the name, not pure chance): the gaps
+#>         depend on other columns you recorded. For example, older people
+#>         skip a question more often.
+#>   MNAR  Missing not at random: the gaps depend on the missing values
+#>         themselves. For example, people with high incomes don't report
+#>         their income.
 #> 
-#>   MCAR (Little's test):            not MCAR (p < 0.001)
-#>   Gaps follow a recorded column:   yes (smallest adjusted p < 0.001)
-#>   MNAR (score + instrument tests): evidence of MNAR (smallest adjusted p < 0.001)
+#> Answer: MNAR in `employees`. Whether a value is missing depends on the
+#> value itself.
 #> 
-#> For the statistics behind this, use verbose = TRUE.
+#> What missr found:
+#> 
+#> 1. `employees` is missing more often where `employees_last_year` is lower
+#>    (`employees_last_year` averages 189.9 where `employees` is missing,
+#>    against 276.9 where it was recorded).
+#>    - So it isn't MCAR: pure chance wouldn't make the gaps follow
+#>      `employees_last_year`.
+#>    - On its own, this would fit MAR: something linked to lower
+#>      `employees_last_year` may stop `employees` being recorded, whatever
+#>      its value.
+#> 
+#> 2. `employees_last_year` also predicts `employees`: where
+#>    `employees_last_year` is higher, `employees` tends to be higher. So the
+#>    missing values of `employees` were probably low (about 194.7 on average,
+#>    going by `employees_last_year`, against 274.1 for the recorded ones).
+#>    - That fits MNAR as well: low values of `employees` themselves may be
+#>      what goes unrecorded.
+#>    - missr's instrument check confirms MNAR.
+#> 
+#> 3. The gaps in `product_rating` are spread evenly. About 10% of its values
+#>    are missing, and rows with a gap look like complete rows, with similar
+#>    values in the other columns.
+#>    - That fits MCAR. It's what pure chance looks like: for example, a
+#>      recording failing now and then for reasons unrelated to the values.
+#>    - No sign of MAR: the gaps don't follow any of the other columns. If
+#>      gaps were more common for some values of another column, that would
+#>      point to MAR.
+#> 
+#> 4. missr can't rule out MNAR for `product_rating`. If values went missing
+#>    because they were extreme (say, too high to measure), the gaps could
+#>    still look evenly spread.
+#>    - missr's check found no sign of MNAR, but isn't strong enough here to
+#>      rule it out.
+#> 
+#> What this means for you:
+#>   Neither dropping rows nor filling gaps in from the other columns fully
+#>   fixes this, because the missing values differ in a way the data can't
+#>   show. Check how much your results change under different guesses about
+#>   the missing values (a sensitivity analysis).
+#> 
+#> For the tests and numbers behind this, use verbose = TRUE.
 ```
 
 If your data has no such column, consider adding one, such as the same
@@ -143,18 +269,73 @@ learned on thousands of datasets with known mechanisms:
 ``` r
 
 missr(companydata, model = TRUE)
-#> Probably MNAR in `employees` (estimated probability 66%): whether a value
-#> is missing seems to depend on the missing value itself. Going by the other
-#> columns, the missing values of `employees` would be lower than the recorded
-#> ones (about 194 on average, against 274), so low values seem to be the ones
-#> going missing. This is a best guess learned from thousands of datasets with
-#> known mechanisms, not a proof: the data alone can't settle it.
+#> Values can go missing in three ways:
+#>   MCAR  Missing completely at random: pure chance decides which values
+#>         are lost, like a coin toss.
+#>   MAR   Missing at random (despite the name, not pure chance): the gaps
+#>         depend on other columns you recorded. For example, older people
+#>         skip a question more often.
+#>   MNAR  Missing not at random: the gaps depend on the missing values
+#>         themselves. For example, people with high incomes don't report
+#>         their income.
 #> 
-#>   MCAR (Little's test):          not MCAR (p < 0.001)
-#>   Gaps follow a recorded column: yes (smallest adjusted p < 0.001)
-#>   MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.84)
-#>   Learned model, per column:     `product_rating`: MCAR 72% (MNAR 27%, MAR 1%)
-#>                                  `employees`: MNAR 66% (MAR 34%, MCAR 0%)
+#> Answer: not pure chance, so not MCAR. Something decides which values go
+#> missing, but missr can't tell whether it is other columns you recorded
+#> (MAR) or the missing values themselves (MNAR).
+#> 
+#> Best guess: probably MNAR (66% likely): whether a value of `employees` is
+#> missing seems to depend on the value itself. This guess comes from a model
+#> trained on thousands of datasets where the cause was known. It is not
+#> proof.
+#> 
+#> Per column:
+#>   `product_rating`: MCAR 72%, MNAR 27%, MAR 1%
+#>   `employees`: MNAR 66%, MAR 34%, MCAR 0%
+#> 
+#> What missr found:
+#> 
+#> 1. `employees` is missing more often where `employees_last_year` is lower
+#>    (`employees_last_year` averages 189.9 where `employees` is missing,
+#>    against 276.9 where it was recorded).
+#>    - So it isn't MCAR: pure chance wouldn't make the gaps follow
+#>      `employees_last_year`.
+#>    - It fits MAR: something linked to lower `employees_last_year` may stop
+#>      `employees` being recorded, whatever its value.
+#> 
+#> 2. `employees_last_year` also predicts `employees`: where
+#>    `employees_last_year` is higher, `employees` tends to be higher. So the
+#>    missing values of `employees` were probably low (about 194.7 on average,
+#>    going by `employees_last_year`, against 274.1 for the recorded ones).
+#>    - That fits MNAR as well: low values of `employees` themselves may be
+#>      what goes unrecorded.
+#>    - missr's check found no sign of this, but isn't strong enough here to
+#>      rule it out.
+#> 
+#> Which is right depends on why `employees` is missing: because of lower
+#> `employees_last_year` (MAR), or because the values were low (MNAR). How the
+#> data were collected usually settles this.
+#> 
+#> 3. The gaps in `product_rating` are spread evenly. About 10% of its values
+#>    are missing, and rows with a gap look like complete rows, with similar
+#>    values in the other columns.
+#>    - That fits MCAR. It's what pure chance looks like: for example, a
+#>      recording failing now and then for reasons unrelated to the values.
+#>    - No sign of MAR: the gaps don't follow any of the other columns. If
+#>      gaps were more common for some values of another column, that would
+#>      point to MAR.
+#> 
+#> 4. missr can't rule out MNAR for `product_rating`. If values went missing
+#>    because they were extreme (say, too high to measure), the gaps could
+#>    still look evenly spread.
+#>    - missr's check found no sign of MNAR, but isn't strong enough here to
+#>      rule it out.
+#> 
+#> What this means for you:
+#>   Don't just drop the rows with gaps: the rows left may not represent the
+#>   whole data. Filling the gaps in using the other columns (multiple
+#>   imputation, e.g. the mice package) handles MAR. In case it is MNAR, also
+#>   check how much your results change if the missing values were higher or
+#>   lower than the filled-in ones (a sensitivity analysis).
 #> 
 #> What would help:
 #> - An instrument for `product_rating` and `employees`. An instrument is a
@@ -166,17 +347,17 @@ missr(companydata, model = TRUE)
 #>   is missing.
 #>   No candidate in your data for `product_rating`: consider adding one.
 #> 
-#> For the statistics behind this, use verbose = TRUE.
+#> For the tests and numbers behind this, use verbose = TRUE.
 ```
 
-It says why in terms of your columns: here, going by the other columns,
-the missing values of `employees` would be lower than the recorded ones.
-What that means (small firms not reporting their staff count) is for you
-to judge. A best guess is never called confident: the data alone can’t
-tell MAR from MNAR for certain. The model was trained on 4,500 datasets
-made by removing values, under known rules, from 32 real datasets, and
-tested on 1,800 datasets made from 16 other real datasets. Without an
-instrument:
+“What missr found” says why in terms of your columns: here, going by
+`employees_last_year`, the missing values of `employees` were probably
+low. What that means (small firms not reporting their staff count) is
+for you to judge. A best guess is never called confident: the data alone
+can’t tell MAR from MNAR for certain. The model was trained on 4,500
+datasets made by removing values, under known rules, from 32 real
+datasets, and tested on 1,800 datasets made from 16 other real datasets.
+Without an instrument:
 
 | Datasets right              | MCAR | MAR | MNAR | All |
 |-----------------------------|------|-----|------|-----|

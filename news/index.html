@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">missr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -33,9 +33,18 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/NoahHellen/missr/blob/py-v2.3.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/NoahHellen/missr/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="2.3.1" id="missr-231">missr 2.3.1<a class="anchor" aria-label="anchor" href="#missr-231"></a></h2>
+<p><code><a href="../reference/missr.html">missr()</a></code> now prints in plain words, for readers new to missing data. The print-out:</p>
+<ul><li>explains what MCAR, MAR and MNAR mean;</li>
+<li>gives the answer;</li>
+<li>says what missr found in the data, each finding with the mechanism it points to and a possible cause in terms of the columns. For example: “<code>score</code> is missing only where <code>dis_severity</code> is”High” (6 of 20 rows) … It fits MAR: something about rows where <code>dis_severity</code> is “High” may stop <code>score</code> being recorded”, then “Rows where <code>dis_severity</code> is”High” also have the highest recorded <code>score</code> … So the missing values of <code>score</code> were probably high too. That fits MNAR as well”;</li>
+<li>says what the answer means for handling the gaps (whether dropping rows is safe, when to impute, when to run a sensitivity analysis).</li>
+</ul><p>The findings are also returned as <code>findings</code>. The tests and their numbers moved to <code>verbose = TRUE</code>, which prints as before. The verdict, mechanism and every test result are unchanged.</p>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="2.3.0" id="missr-230">missr 2.3.0<a class="anchor" aria-label="anchor" href="#missr-230"></a></h2><p class="text-muted">CRAN release: 2026-12-07</p>
 <p>New, experimental: <code>missr(model = TRUE)</code> gives a best guess with an estimated probability when the formal tests can’t settle the mechanism, from a model learned on thousands of datasets with known mechanisms. The default is unchanged: without <code>model = TRUE</code>, missr only names a mechanism when it is confident.</p>
