@@ -32,9 +32,11 @@ missr tests how your data went missing:
   evidence they are missing not at random (MNAR)? Both names run the same
   tests.
 
-Every function prints a short verdict. When missr can't tell, it says so
-and says what would help. Add `verbose = TRUE` to see the statistics behind
-it.
+`missr()` prints in plain words: what MCAR, MAR and MNAR mean, its answer,
+what it found in your data (which column the gaps follow, whether the
+missing values were probably high or low) and what that means for how you
+handle the gaps. When missr can't tell, it says so and says what would
+help. Add `verbose = TRUE` to see the tests and their numbers instead.
 
 ## Installation
 
@@ -97,9 +99,9 @@ on thousands of datasets with known mechanisms:
 missr(companydata, model = TRUE)
 ```
 
-It says why in terms of your columns: here, going by the other columns, the
-missing values of `employees` would be lower than the recorded ones. What
-that means (small firms not reporting their staff count) is for you to
+"What missr found" says why in terms of your columns: here, going by
+`employees_last_year`, the missing values of `employees` were probably low.
+What that means (small firms not reporting their staff count) is for you to
 judge. A best guess is never called confident: the data alone can't tell
 MAR from MNAR for certain. The model was trained on 4,500 datasets made by removing
 values, under known rules, from 32 real datasets, and tested on 1,800

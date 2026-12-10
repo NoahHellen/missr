@@ -30,8 +30,10 @@ This package provides four functions to help you categorise the missingness in a
 - `mcar()` tests whether the data are MCAR (Little's test).
 - `mar()` and `mnar()` run the same tests of MAR against MNAR and give the same answer.
 
-Each prints a short verdict, such as "MNAR in `employees` (confident)" or "Not MCAR, but can't tell whether it is MAR or
-MNAR". When missr can't tell, it says what would help. Add `verbose = TRUE` to see the statistics behind it.
+`missr()` prints in plain words: what MCAR, MAR and MNAR mean, its answer, what it found in your data and what that
+means for how you handle the gaps. Each finding says which mechanism the pattern points to and a possible cause, in
+terms of your columns. When missr can't tell, it says what would help. `mcar()` and `mar()` print a short verdict, such
+as "MNAR in `employees` (confident)". Add `verbose = TRUE` to see the tests and their numbers.
 
 ```{r}
 library(missr)

@@ -18,8 +18,10 @@
 #' confident. `model = TRUE` is experimental: the model was checked on
 #' simulated gaps in real data, not yet on real gaps.
 #'
-#' Set `verbose = TRUE` to also see the statistics, hypotheses and
-#' assumptions of the tests.
+#' By default the result prints in plain words for readers new to missing
+#' data: what MCAR, MAR and MNAR mean, the answer, what missr found and what
+#' it means for handling the gaps. Set `verbose = TRUE` to see the tests
+#' instead, with their statistics, hypotheses and assumptions.
 #'
 #' @details
 #' **When missr is confident.**
@@ -106,6 +108,11 @@
 #'   of the data. Empty when `model = FALSE`.}
 #' \item{next_steps}{What would let missr give a confident answer, as lines
 #'   of text (empty when nothing would help or it is already confident).}
+#' \item{findings}{What missr found in the gaps, in plain words, as the
+#'   lines printed under "What missr found": which column each column's gaps
+#'   follow, whether the missing values were probably high or low, which
+#'   columns go missing together, and what each pattern means for MCAR, MAR
+#'   and MNAR.}
 #' \item{mcar}{The full [mcar()] result.}
 #' \item{mar}{The full [mar()] result.}
 #' \item{alpha, instrument, model, verbose}{The arguments used.}
@@ -165,6 +172,11 @@ missr <- function(data, instrument = NULL, alpha = 0.01, model = FALSE,
     verdict <- likely_verdict(likely)
   }
 
+  findings <- tryCatch(
+    suppressWarnings(findings_lines(data, mcar_res, mar_res, alpha)),
+    error = function(e) character(0)
+  )
+
   structure(
     list(
       verdict = verdict,
@@ -177,6 +189,7 @@ missr <- function(data, instrument = NULL, alpha = 0.01, model = FALSE,
       } else {
         character(0)
       },
+      findings = findings,
       mcar = mcar_res,
       mar = mar_res,
       alpha = alpha,
@@ -203,8 +216,10 @@ combine_results <- function(mcar_res, mar_res, alpha) {
   not_mcar <- (!is.na(mcar_p) && mcar_p < alpha) || link_found
   little_ok <- !not_mcar && !is.na(mcar_p) &&
     !is.na(mcar_power) && mcar_power >= enough_power
-  out <- function(mechanism, verdict, help = is.na(mechanism)) {
-    list(mechanism = mechanism, verdict = verdict, help = help)
+  # `state` names the case for the plain print-out (see explain.R).
+  out <- function(mechanism, verdict, help = is.na(mechanism),
+                  state = mechanism) {
+    list(mechanism = mechanism, verdict = verdict, help = help, state = state)
   }
 
   if (mar_result == "evidence_of_mnar") {
@@ -239,19 +254,19 @@ combine_results <- function(mcar_res, mar_res, alpha) {
   if (not_mcar || mar_result == "mnar_or_mar") {
     return(out(NA_character_, paste(
       "Not MCAR, but can't tell whether it is MAR or MNAR.", mnar_part
-    )))
+    ), state = "not_mcar"))
   }
   if (is.na(mcar_p)) {
     return(out(NA_character_, paste(
       "Can't tell. Little's test statistic could not be computed.", mnar_part
-    )))
+    ), state = "no_little"))
   }
   if (!little_ok) {
     return(out(NA_character_, paste(
       "Not enough data to tell. Little's test found no difference between",
       "rows with and without missing values, but with this few rows it",
       "would likely miss one. More rows would help."
-    ), help = FALSE))
+    ), help = FALSE, state = "low_power"))
   }
   out(NA_character_, paste(c(
     "The gaps look random (MCAR), but this isn't certain. They don't follow",
@@ -260,12 +275,16 @@ combine_results <- function(mcar_res, mar_res, alpha) {
     "missing values themselves, such as the highest and lowest values going",
     "missing, can still look random.",
     if (mar_result == "not_testable") mnar_part
-  ), collapse = " "))
+  ), collapse = " "), state = "looks_mcar")
 }
 
 #' @rdname print.missr_mar
 #' @export
 print.missr_result <- function(x, verbose = x$verbose, ...) {
+  if (!isTRUE(verbose)) {
+    cat(plain_lines(x), sep = "\n")
+    return(invisible(x))
+  }
   wrap <- function(s) strwrap(s, width = 76)
   cat(wrap(x$verdict), sep = "\n")
   labels <- format(c(
@@ -294,19 +313,13 @@ print.missr_result <- function(x, verbose = x$verbose, ...) {
   if (length(x$next_steps)) {
     cat(x$next_steps, sep = "\n")
   }
-  model_hint <- !isTRUE(x$model) && !isTRUE(x$confident)
-  if (isTRUE(verbose)) {
-    if (model_hint) cat("\n", model_hint_text, "\n", sep = "")
-    cat("\n-- MCAR: Little's test ", strrep("-", 52), "\n", sep = "")
-    print_mcar_details(x$mcar)
-    cat("\n-- MAR vs MNAR ", strrep("-", 60), "\n", sep = "")
-    print_mar_details(x$mar)
-  } else {
-    cat("\n", if (model_hint) paste0(model_hint_text, "\n"),
-      "For the statistics behind this, use verbose = TRUE.\n",
-      sep = ""
-    )
+  if (!isTRUE(x$model) && !isTRUE(x$confident)) {
+    cat("\n", model_hint_text, "\n", sep = "")
   }
+  cat("\n-- MCAR: Little's test ", strrep("-", 52), "\n", sep = "")
+  print_mcar_details(x$mcar)
+  cat("\n-- MAR vs MNAR ", strrep("-", 60), "\n", sep = "")
+  print_mar_details(x$mar)
   invisible(x)
 }
 

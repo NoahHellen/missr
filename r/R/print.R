@@ -11,7 +11,8 @@ instrument_explainer <- paste(
 # Three cases per column: no instrument (an instrument would help), an
 # instrument with too little power (more rows or a closer instrument would
 # help), or not testable (nothing in this data would help; say why).
-next_steps <- function(x, fn = "mar") {
+next_steps <- function(x, fn = "mar", untested = TRUE) {
+  show_untested <- untested
   if (x$overall$result %in% c("evidence_of_mnar", "mnar_ruled_out")) {
     return(character(0))
   }
@@ -77,6 +78,9 @@ next_steps <- function(x, fn = "mar") {
     ))
   }
   if (length(out)) out <- c("", "What would help:", out)
+  if (!show_untested) {
+    return(out)
+  }
   if (length(untested) > 0) {
     rows <- tests[tests$variable %in% untested &
       tests$conclusion == "Not testable", ]

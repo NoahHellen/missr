@@ -25,7 +25,8 @@ test_that("missr() returns the full mcar() and mar() results", {
     res,
     c(
       "verdict", "mechanism", "probability", "confident", "columns",
-      "next_steps", "mcar", "mar", "alpha", "instrument", "model", "verbose"
+      "next_steps", "findings", "mcar", "mar", "alpha", "instrument",
+      "model", "verbose"
     )
   )
   expect_equal(res$mcar, mcar(companydata))
@@ -132,11 +133,15 @@ test_that("missr(model = TRUE) prints a verdict, both steps and what would help"
   res <- missr(companydata, model = TRUE)
   expect_equal(res$mechanism, "MNAR")
   expect_false(res$confident)
-  expect_output(print(res), "MNAR in `employees` \\(estimated probability")
+  expect_output(print(res), "Best guess: [a-z ]+ MNAR \\([0-9]+% likely\\)")
   expect_match(res$verdict, "best guess")
-  expect_output(print(res), "Learned model, per column: +`product_rating`: MCAR")
-  expect_output(print(res), "MCAR \\(Little's test\\): +not MCAR \\(p < 0.001\\)")
-  expect_output(print(res), "MNAR \\(score test\\): +")
+  expect_output(print(res), "`product_rating`: MCAR")
+  expect_output(print(res), "So it isn't MCAR")
+  out <- capture.output(print(res, verbose = TRUE))
+  expect_true(any(grepl("MNAR in `employees` \\(estimated probability", out)))
+  expect_true(any(grepl("Learned model, per column: +`product_rating`: MCAR", out)))
+  expect_true(any(grepl("MCAR \\(Little's test\\): +not MCAR \\(p < 0.001\\)", out)))
+  expect_true(any(grepl("MNAR \\(score test\\): +", out)))
   expect_output(print(res), "What would help")
   expect_output(
     print(res),
@@ -149,8 +154,9 @@ test_that("missr(model = TRUE) prints a verdict, both steps and what would help"
 
 test_that("missr(verbose = TRUE) prints the statistics of both tests", {
   res <- missr(companydata, instrument = c(employees = "employees_last_year"))
-  expect_output(print(res), "MNAR in `employees` \\(confident\\)")
-  expect_output(print(res), "score \\+ instrument tests")
+  expect_output(print(res), "Answer: MNAR in `employees`")
+  expect_output(print(res, verbose = TRUE), "MNAR in `employees` \\(confident\\)")
+  expect_output(print(res, verbose = TRUE), "score \\+ instrument tests")
   expect_length(res$next_steps, 0)
   out <- capture.output(print(res, verbose = TRUE))
   expect_true(any(grepl("Little's MCAR test", out)))
@@ -247,5 +253,63 @@ test_that("missr() isn't confident when missingness bends", {
   # confident, and the score test must say why it is unclear.
   expect_false(res$confident)
   expect_match(res$mar$verdict, "curved way")
-  expect_output(print(res), "MNAR or MAR, unclear")
+  expect_output(print(res, verbose = TRUE), "MNAR or MAR, unclear")
+  expect_output(print(res), "missr's check found hints of this")
+})
+
+test_that("by default, missr() explains its answer in plain words", {
+  res <- missr(companydata)
+  out <- capture.output(print(res))
+  expect_identical(out[1], "Values can go missing in three ways:")
+  expect_true(any(grepl("^  MCAR  Missing completely at random", out)))
+  expect_true(any(grepl("^Answer: not pure chance, so not MCAR", out)))
+  expect_true(any(grepl("What this means for you:", out, fixed = TRUE)))
+  expect_false(any(grepl("Little's test", out, fixed = TRUE)))
+  expect_false(any(grepl("p = ", out, fixed = TRUE)))
+})
+
+test_that("the findings name the group the gaps follow and say what it means", {
+  set.seed(1)
+  n <- 300
+  group <- factor(sample(c("a", "b"), n, replace = TRUE))
+  z <- rnorm(n)
+  y <- rnorm(n) + 3 * (group == "b")
+  y[runif(n) < ifelse(group == "b", 0.5, 0.05)] <- NA
+  res <- missr(data.frame(group, z, y))
+  out <- gsub("\\s+", " ", paste(res$findings, collapse = " "))
+  expect_match(out, "Whether `y` is missing depends strongly on `group`:")
+  expect_match(out, "`group` is \"b\": [0-9]+ of [0-9]+ missing \\([0-9]+%\\)")
+  expect_match(out, "So it isn't MCAR")
+  expect_match(out, "It fits MAR: something about rows where `group` is \"b\"")
+  expect_match(out, "`y` were probably high too")
+  expect_match(out, "That fits MNAR as well")
+  expect_match(out, "Which is right depends on why `y` is missing")
+  expect_output(print(res), "What missr found:")
+})
+
+test_that("the findings call evenly spread gaps MCAR-like and keep MNAR open", {
+  out <- gsub("\\s+", " ", paste(missr(pollutionlevels)$findings, collapse = " "))
+  expect_match(out, "The gaps in `noise` are spread evenly")
+  expect_match(out, "That fits MCAR")
+  expect_match(out, "No sign of MAR: the gaps don't follow `light`, `visual` or `air`")
+  expect_match(out, "missr can't rule out MNAR")
+})
+
+test_that("the findings say when two columns go missing together", {
+  set.seed(2)
+  n <- 200
+  x <- rnorm(n)
+  a <- rnorm(n)
+  b <- rnorm(n)
+  gone <- runif(n) < 0.2
+  a[gone] <- NA
+  b[gone | runif(n) < 0.1] <- NA
+  out <- gsub("\\s+", " ", paste(missr(data.frame(x, a, b))$findings, collapse = " "))
+  expect_match(out, "Where `a` is missing, `b` always is too.")
+})
+
+test_that("the findings are numbered, wrapped lines", {
+  f <- missr(companydata)$findings
+  expect_match(f[1], "^1\\. ")
+  expect_true(all(nchar(f) < 77))
 })

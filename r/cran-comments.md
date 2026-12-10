@@ -1,15 +1,11 @@
 ## Submission summary
 
-This is a follow-up to 2.2.0, published on 2026-12-07. Sorry for the short
-interval. It does two things:
-
-* Fixes a crash: `mcar()` and `missr()` failed with an error when one column
-  is an exact linear combination of others (e.g. a total next to its parts),
-  which is common in real data. Such columns are now left out of Little's
-  test with a warning.
-* Adds an opt-in, experimental argument `missr(model = TRUE)`, which gives
-  a best guess with an estimated probability when the formal tests can't
-  settle the mechanism. The default behaviour is unchanged.
+This is a follow-up to 2.3.0, published on 2026-12-07. Sorry for the short
+interval. It changes only how `missr()` prints its result: by default it
+now explains, in plain words, what the missing-data terms mean, what it
+found in the data and what that means for the user. The previous technical
+print-out is still available with `verbose = TRUE`. No test, verdict or
+return value changes, apart from a new `findings` element in the result.
 
 The changes are listed in NEWS.md.
 
@@ -23,7 +19,7 @@ The changes are listed in NEWS.md.
 
 0 errors | 0 warnings | 1 note
 
-* "Days since last update: 0". See the submission summary above.
+* "Days since last update: 3". See the submission summary above.
 
 ## revdepcheck results
 

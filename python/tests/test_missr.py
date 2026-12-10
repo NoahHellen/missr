@@ -1,4 +1,5 @@
 import math
+import re
 import warnings
 from types import SimpleNamespace
 
@@ -64,7 +65,7 @@ def fake_mar(result, link_p=0.5, note=None):
 
 
 def combine(p, result, power=0.9, link_p=0.5, note=None):
-    mechanism, verdict, show_help = combine_results(
+    mechanism, verdict, show_help, _ = combine_results(
         SimpleNamespace(p_value=p, power=power, alpha=0.01), fake_mar(result, link_p, note), 0.01
     )
     return SimpleNamespace(mechanism=mechanism, verdict=verdict, help=show_help)
@@ -130,11 +131,15 @@ def test_model_prints_verdict_both_steps_and_what_would_help(data):
     assert res.mechanism == "MNAR"
     assert not res.confident
     out = str(res)
-    assert "MNAR in `employees` (estimated probability" in out
+    assert re.search(r"Best guess: [a-z ]+ MNAR \([0-9]+% likely\)", out)
     assert "best guess" in res.verdict
-    assert "Learned model, per column:     `product_rating`: MCAR" in out
-    assert "MCAR (Little's test):          not MCAR (p < 0.001)" in out
-    assert "MNAR (score test):" in out
+    assert "`product_rating`: MCAR" in out
+    assert "So it isn't MCAR" in out
+    out_v = res.summary(verbose=True)
+    assert "MNAR in `employees` (estimated probability" in out_v
+    assert "Learned model, per column:     `product_rating`: MCAR" in out_v
+    assert "MCAR (Little's test):          not MCAR (p < 0.001)" in out_v
+    assert "MNAR (score test):" in out_v
     assert "What would help" in out
     assert 'Try: missr(data, instrument={"employees": "employees_last_year"})' in out
     assert "use verbose=True" in out
@@ -143,8 +148,9 @@ def test_model_prints_verdict_both_steps_and_what_would_help(data):
 
 def test_verbose_prints_both_tests(data):
     res = missr(data["companydata"], instrument=INST)
-    assert "MNAR in `employees` (confident)" in str(res)
-    assert "score + instrument tests" in str(res)
+    assert "Answer: MNAR in `employees`" in str(res)
+    assert "MNAR in `employees` (confident)" in res.summary(verbose=True)
+    assert "score + instrument tests" in res.summary(verbose=True)
     assert res.next_steps == []
     out = res.summary(verbose=True)
     assert "Little's MCAR test" in out
@@ -155,20 +161,45 @@ def test_verbose_prints_both_tests(data):
 
 
 def test_matches_r_printed_output(data):
-    # Line-for-line the R print, apart from the R-to-Python call syntax.
+    # Line-for-line the R print, apart from the R-to-Python call syntax and
+    # the imputation tool named (mice in R, IterativeImputer in Python).
     expected = """\
-Leaning towards MAR (estimated probability 51%): whether a value of `rbc`
-is missing seems to depend on values that were recorded, not on the missing
-values. `rbc` is missing more often where `age` is lower (`age` averages
-16.5 where `rbc` is missing, against 49.7 where it was recorded). MNAR is
-also possible (49%). This is a best guess learned from thousands of
-datasets with known mechanisms, not a proof: the data alone can't settle
-it.
+Values can go missing in three ways:
+  MCAR  Missing completely at random: pure chance decides which values
+        are lost, like a coin toss.
+  MAR   Missing at random (despite the name, not pure chance): the gaps
+        depend on other columns you recorded. For example, older people
+        skip a question more often.
+  MNAR  Missing not at random: the gaps depend on the missing values
+        themselves. For example, people with high incomes don't report
+        their income.
 
-  MCAR (Little's test):          no difference found, too little data (p = 0.029, power 5%)
-  Gaps follow a recorded column: yes (smallest adjusted p = 0.0066)
-  MNAR (score test):             no evidence of MNAR, not ruled out (smallest adjusted p = 0.31)
-  Learned model, per column:     `rbc`: MAR 51% (MNAR 49%, MCAR 0%)
+Answer: not pure chance, so not MCAR. Something decides which values go
+missing, but missr can't tell whether it is other columns you recorded
+(MAR) or the missing values themselves (MNAR).
+
+Best guess: leaning towards MAR (51% likely): the gaps in `rbc` seem to
+depend on other columns you recorded. MNAR is also possible (49%). This
+guess comes from a model trained on thousands of datasets where the cause
+was known. It is not proof.
+
+What missr found:
+
+1. `rbc` is missing more often where `age` is lower (`age` averages 16.5
+   where `rbc` is missing, against 49.7 where it was recorded).
+   - So it isn't MCAR: pure chance wouldn't make the gaps follow `age`.
+   - It fits MAR: something linked to lower `age` may stop `rbc` being
+     recorded, whatever its value.
+   - It could still be MNAR, if the values of `rbc` themselves decide what
+     goes missing. missr's check found no sign of this, but isn't strong
+     enough here to rule it out.
+
+What this means for you:
+  Don't just drop the rows with gaps: the rows left may not represent the
+  whole data. Filling the gaps in using the other columns (multiple
+  imputation, e.g. scikit-learn's IterativeImputer) handles MAR. In case it
+  is MNAR, also check how much your results change if the missing values
+  were higher or lower than the filled-in ones (a sensitivity analysis).
 
 What would help:
 - An instrument for `rbc`. An instrument is a fully recorded column that is
@@ -177,7 +208,7 @@ What would help:
   this year's.
   No candidate in your data for `rbc`: consider adding one.
 
-For the statistics behind this, use verbose=True."""
+For the tests and numbers behind this, use verbose=True."""
     assert str(missr(data["healthcheck"], model=True)) == expected
 
 
@@ -261,4 +292,62 @@ def test_missr_isnt_confident_when_missingness_bends():
     res = missr(bending_mar_data(), model=True)
     assert not res.confident
     assert "curved way" in res.mar.verdict
-    assert "MNAR or MAR, unclear" in str(res)
+    assert "MNAR or MAR, unclear" in res.summary(verbose=True)
+    assert "missr's check found hints of this" in str(res)
+
+
+def _flat(lines):
+    return re.sub(r"\s+", " ", " ".join(lines))
+
+
+def test_by_default_explains_its_answer_in_plain_words(data):
+    out = str(missr(data["companydata"])).splitlines()
+    assert out[0] == "Values can go missing in three ways:"
+    assert any(line.startswith("  MCAR  Missing completely at random") for line in out)
+    assert any(line.startswith("Answer: not pure chance, so not MCAR") for line in out)
+    assert "What this means for you:" in out
+    assert not any("Little's test" in line for line in out)
+    assert not any("p = " in line for line in out)
+
+
+def test_findings_name_the_group_the_gaps_follow_and_say_what_it_means():
+    rng = np.random.default_rng(1)
+    n = 300
+    group = rng.choice(["a", "b"], n)
+    y = rng.normal(size=n) + 3 * (group == "b")
+    y[rng.uniform(size=n) < np.where(group == "b", 0.5, 0.05)] = np.nan
+    res = missr(pd.DataFrame({"group": group, "z": rng.normal(size=n), "y": y}))
+    out = _flat(res.findings)
+    assert "Whether `y` is missing depends strongly on `group`:" in out
+    assert re.search(r'`group` is "b": [0-9]+ of [0-9]+ missing \([0-9]+%\)', out)
+    assert "So it isn't MCAR" in out
+    assert 'It fits MAR: something about rows where `group` is "b"' in out
+    assert "`y` were probably high too" in out
+    assert "That fits MNAR as well" in out
+    assert "Which is right depends on why `y` is missing" in out
+    assert "What missr found:" in str(res)
+
+
+def test_findings_call_evenly_spread_gaps_mcar_like_and_keep_mnar_open(data):
+    out = _flat(missr(data["pollutionlevels"]).findings)
+    assert "The gaps in `noise` are spread evenly" in out
+    assert "That fits MCAR" in out
+    assert "No sign of MAR: the gaps don't follow `light`, `visual` or `air`" in out
+    assert "missr can't rule out MNAR" in out
+
+
+def test_findings_say_when_two_columns_go_missing_together():
+    rng = np.random.default_rng(2)
+    n = 200
+    a, b = rng.normal(size=n), rng.normal(size=n)
+    gone = rng.uniform(size=n) < 0.2
+    a[gone] = np.nan
+    b[gone | (rng.uniform(size=n) < 0.1)] = np.nan
+    out = _flat(missr(pd.DataFrame({"x": rng.normal(size=n), "a": a, "b": b})).findings)
+    assert "Where `a` is missing, `b` always is too." in out
+
+
+def test_findings_are_numbered_wrapped_lines(data):
+    f = missr(data["companydata"]).findings
+    assert f[0].startswith("1. ")
+    assert all(len(line) < 77 for line in f)

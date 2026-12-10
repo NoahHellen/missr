@@ -40,6 +40,11 @@ probabilities \code{MCAR}, \code{MAR} and \code{MNAR}, and \code{reason}: why, i
 of the data. Empty when \code{model = FALSE}.}
 \item{next_steps}{What would let missr give a confident answer, as lines
 of text (empty when nothing would help or it is already confident).}
+\item{findings}{What missr found in the gaps, in plain words, as the
+lines printed under "What missr found": which column each column's gaps
+follow, whether the missing values were probably high or low, which
+columns go missing together, and what each pattern means for MCAR, MAR
+and MNAR.}
 \item{mcar}{The full \code{\link[=mcar]{mcar()}} result.}
 \item{mar}{The full \code{\link[=mar]{mar()}} result.}
 \item{alpha, instrument, model, verbose}{The arguments used.}
@@ -62,8 +67,10 @@ The data alone can't prove MAR or MNAR, so this best guess is never called
 confident. \code{model = TRUE} is experimental: the model was checked on
 simulated gaps in real data, not yet on real gaps.
 
-Set \code{verbose = TRUE} to also see the statistics, hypotheses and
-assumptions of the tests.
+By default the result prints in plain words for readers new to missing
+data: what MCAR, MAR and MNAR mean, the answer, what missr found and what
+it means for handling the gaps. Set \code{verbose = TRUE} to see the tests
+instead, with their statistics, hypotheses and assumptions.
 }
 \details{
 \strong{When missr is confident.}

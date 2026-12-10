@@ -205,7 +205,7 @@ def mar_verdict(result: str, driven_by: list, tests) -> str:
 # Printing ---------------------------------------------------------------------
 
 
-def next_steps(res, fn: str = "mar") -> list[str]:
+def next_steps(res, fn: str = "mar", untested: bool = True) -> list[str]:
     """What would let missr give a confident answer about MNAR, as lines.
 
     Three cases per column: no instrument (an instrument would help), an
@@ -229,6 +229,7 @@ def next_steps(res, fn: str = "mar") -> list[str]:
         for v, note in zip(inst["variable"], inst["note"])
         if not is_missing(note) and note.startswith(NOTE_LOW_POWER)
     ]
+    show_untested = untested
     untested = []
     for v, c in zip(tests["variable"], tests["conclusion"]):
         if c == "Not testable" and v not in testable and v not in ruled_out and v not in untested:
@@ -275,6 +276,8 @@ def next_steps(res, fn: str = "mar") -> list[str]:
         )
     if out:
         out = ["", "What would help:", *out]
+    if not show_untested:
+        return out
     if untested:
         out += ["", "Can't be tested for MNAR:"]
         seen = set()

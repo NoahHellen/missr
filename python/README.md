@@ -25,15 +25,35 @@ Give `missr()` a pandas DataFrame with missing values:
 from missr import missr, load_dataset
 
 missr(load_dataset("healthcheck"))
-#> Not MCAR, but can't tell whether it is MAR or MNAR. The MNAR check found
-#> nothing, but it isn't strong enough here to rule MNAR out.
-#> ...
-#> What would help:
-#> - An instrument for `rbc`. An instrument is a fully recorded column that is
-#>   linked to the column with gaps but doesn't itself affect whether values
-#>   go missing. For example, last year's staff count is an instrument for
-#>   this year's.
+#> Values can go missing in three ways:
+#>   MCAR  Missing completely at random: pure chance decides which values
+#>         are lost, like a coin toss.
+#>   ...
+#> Answer: not pure chance, so not MCAR. Something decides which values go
+#> missing, but missr can't tell whether it is other columns you recorded
+#> (MAR) or the missing values themselves (MNAR).
+#>
+#> What missr found:
+#>
+#> 1. `rbc` is missing more often where `age` is lower (`age` averages 16.5
+#>    where `rbc` is missing, against 49.7 where it was recorded).
+#>    - So it isn't MCAR: pure chance wouldn't make the gaps follow `age`.
+#>    - It fits MAR: something linked to lower `age` may stop `rbc` being
+#>      recorded, whatever its value.
+#>    - It could still be MNAR, if the values of `rbc` themselves decide what
+#>      goes missing. missr's check found no sign of this, but isn't strong
+#>      enough here to rule it out.
+#>
+#> What this means for you:
+#>   Don't just drop the rows with gaps: the rows left may not represent the
+#>   whole data. ...
 ```
+
+The print-out is in plain words: what MCAR, MAR and MNAR mean, missr's
+answer, what it found in your data (which column the gaps follow, whether
+the missing values were probably high or low) and what that means for how
+you handle the gaps. Add `verbose=True` for
+the tests and their numbers instead.
 
 missr only names a mechanism when it is confident. Otherwise it says it
 can't tell, and what would help:

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import math
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 
 from . import _format as fmt
+from ._explain import plain_lines
+from ._findings import findings_lines
 from ._checks import check_alpha, check_input, check_model, check_verbose
 from ._likely import empty_columns, likely_mechanism, likely_verdict, step_summary_model
 from ._mar import MarResult, mar
@@ -40,6 +43,12 @@ class MissrResult:
     next_steps : list of str
         What would let missr give a confident answer, as lines of text (empty
         when nothing would help or it is already confident).
+    findings : list of str
+        What missr found in the gaps, in plain words, as the lines printed
+        under "What missr found": which column each column's gaps follow,
+        whether the missing values were probably high or low, which columns
+        go missing together, and what each pattern means for MCAR, MAR and
+        MNAR.
     mcar : McarResult
         The full :func:`mcar` result.
     mar : MarResult
@@ -54,6 +63,7 @@ class MissrResult:
     confident: bool
     columns: pd.DataFrame
     next_steps: list
+    findings: list
     mcar: McarResult
     mar: MarResult
     alpha: float
@@ -62,8 +72,16 @@ class MissrResult:
     verbose: bool = False
 
     def summary(self, verbose: bool | None = None) -> str:
-        """The printed report. `verbose` defaults to the value used in the call."""
+        """The printed report. `verbose` defaults to the value used in the call.
+
+        By default it is in plain words: what MCAR, MAR and MNAR mean, the
+        answer, what missr found and what it means for handling the gaps.
+        With `verbose`, it shows the tests and their numbers instead.
+        """
         verbose = self.verbose if verbose is None else verbose
+        if not verbose:
+            state = combine_results(self.mcar, self.mar, self.alpha)[3]
+            return "\n".join(plain_lines(self, state))
         labels = [
             "MCAR (Little's test):",
             "Gaps follow a recorded column:",
@@ -82,16 +100,12 @@ class MissrResult:
             label = labels[3] if i == 0 else ""
             lines.append(f"  {label.ljust(width)} {line}")
         lines += self.next_steps
-        hint = [MODEL_HINT] if not self.model and not self.confident else []
-        if verbose:
-            if hint:
-                lines += ["", *hint]
-            lines += ["", "-- MCAR: Little's test " + "-" * 52]
-            lines += fmt.mcar_details(self.mcar)
-            lines += ["", "-- MAR vs MNAR " + "-" * 60]
-            lines += fmt.mar_details(self.mar)
-        else:
-            lines += ["", *hint, fmt.VERBOSE_HINT]
+        if not self.model and not self.confident:
+            lines += ["", MODEL_HINT]
+        lines += ["", "-- MCAR: Little's test " + "-" * 52]
+        lines += fmt.mcar_details(self.mcar)
+        lines += ["", "-- MAR vs MNAR " + "-" * 60]
+        lines += fmt.mar_details(self.mar)
         return "\n".join(lines)
 
     def __str__(self) -> str:
@@ -143,12 +157,13 @@ def _step_summary_mar(res: MarResult) -> str:
 
 
 def combine_results(mcar_res: McarResult, mar_res: MarResult, alpha: float):
-    """Combine an mcar() and a mar() result into (mechanism, verdict, help).
+    """Combine an mcar() and a mar() result into (mechanism, verdict, help, state).
 
     `mechanism` is set only when missr is confident; otherwise it is None and
     the verdict says what is unclear. `help` says whether the "What would
     help" lines from next_steps() apply (they don't when the only fix is more
-    rows).
+    rows). `state` names the case for the plain print-out: the mechanism, or
+    "not_mcar", "no_little", "low_power" or "looks_mcar".
     """
     mar_result = mar_res.result
     mcar_p = mcar_res.p_value
@@ -167,19 +182,19 @@ def combine_results(mcar_res: McarResult, mar_res: MarResult, alpha: float):
     )
 
     if mar_result == "evidence_of_mnar":
-        return "MNAR", mar_res.verdict, False
+        return "MNAR", mar_res.verdict, False, "MNAR"
     if mar_result == "mnar_ruled_out" and not_mcar:
         return "MAR", (
             "MAR (confident): whether a value is missing depends on values that "
             "were recorded, not on the missing values. The gaps follow recorded "
             "columns, and the instrument test ruled out MNAR."
-        ), False
+        ), False, "MAR"
     if mar_result == "mnar_ruled_out" and little_ok:
         return "MCAR", (
             "MCAR (confident): the gaps are random. They don't follow any "
             "recorded column, Little's test found no difference between rows with "
             "and without missing values, and the instrument test ruled out MNAR."
-        ), False
+        ), False, "MCAR"
 
     # Not confident from here on.
     if mar_result == "mnar_or_mar":
@@ -195,15 +210,15 @@ def combine_results(mcar_res: McarResult, mar_res: MarResult, alpha: float):
         mnar_part = "No column could be tested for MNAR."
 
     if not_mcar or mar_result == "mnar_or_mar":
-        return None, "Not MCAR, but can't tell whether it is MAR or MNAR. " + mnar_part, True
+        return None, "Not MCAR, but can't tell whether it is MAR or MNAR. " + mnar_part, True, "not_mcar"
     if math.isnan(mcar_p):
-        return None, "Can't tell. Little's test statistic could not be computed. " + mnar_part, True
+        return None, "Can't tell. Little's test statistic could not be computed. " + mnar_part, True, "no_little"
     if not little_ok:
         return None, (
             "Not enough data to tell. Little's test found no difference between "
             "rows with and without missing values, but with this few rows it "
             "would likely miss one. More rows would help."
-        ), False
+        ), False, "low_power"
     verdict = (
         "The gaps look random (MCAR), but this isn't certain. They don't follow "
         "any recorded column, and Little's test found no difference between "
@@ -213,7 +228,7 @@ def combine_results(mcar_res: McarResult, mar_res: MarResult, alpha: float):
     )
     if mar_result == "not_testable":
         verdict += " " + mnar_part
-    return None, verdict, True
+    return None, verdict, True, "looks_mcar"
 
 
 def missr(
@@ -305,9 +320,15 @@ def missr(
 
     mar_res = mar(data, instrument=instrument, alpha=alpha)
     mcar_res = mcar(data, alpha=alpha)
-    mechanism, verdict, show_help = combine_results(mcar_res, mar_res, alpha)
+    mechanism, verdict, show_help, _ = combine_results(mcar_res, mar_res, alpha)
     likely = likely_mechanism(check_input(data), mcar_res, mar_res, alpha) if model else None
     confident = mechanism is not None
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            findings = findings_lines(check_input(data), mcar_res, mar_res, alpha)
+    except Exception:  # noqa: BLE001 - mirrors R's tryCatch
+        findings = []
     probability = math.nan
     if not confident and likely is not None:
         mechanism = likely["mechanism"]
@@ -320,6 +341,7 @@ def missr(
         confident=confident,
         columns=empty_columns() if likely is None else likely["columns"],
         next_steps=fmt.next_steps(mar_res, "missr") if show_help else [],
+        findings=findings,
         mcar=mcar_res,
         mar=mar_res,
         alpha=alpha,
