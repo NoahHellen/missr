@@ -2,6 +2,8 @@
 
 ## missr 2.3.1
 
+CRAN release: 2026-12-10
+
 [`missr()`](https://noahhellen.github.io/missr/reference/missr.md) now
 prints in plain words, for readers new to missing data. The print-out:
 
