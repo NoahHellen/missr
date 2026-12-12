@@ -8,7 +8,7 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/NoahHellen/missr/blob/main/DESCRIPTION)
+[`DESCRIPTION`](https://github.com/NoahHellen/missr/blob/py-v2.3.1/DESCRIPTION)
 
 Hellen NWT (2026). *missr: Test Missing Data Mechanisms (MCAR, MAR,
 MNAR)*. R package version 2.3.1, <https://github.com/NoahHellen/missr>.
