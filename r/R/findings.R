@@ -11,19 +11,25 @@ max_detailed <- 3
 # recorded ones.
 min_shift <- 0.25
 
-findings_lines <- function(data, mcar_res, mar_res, alpha) {
+# `asked`: for columns with questions not asked (see gaps.R), the rows where
+# they were asked. Each such column is described on those rows only, so only
+# its missing answers count as gaps.
+findings_lines <- function(data, mcar_res, mar_res, alpha, asked = list()) {
   data <- as.data.frame(data, stringsAsFactors = FALSE)
   gappy <- names(data)[vapply(data, anyNA, logical(1))]
+  gappy <- gappy[vapply(gappy, function(g) {
+    anyNA(asked_rows(data, g, asked)[[g]])
+  }, logical(1))]
   if (!length(gappy)) {
     return(character(0))
   }
-  drivers <- gap_drivers(data, gappy, alpha)
-  pairs <- missing_together(data, gappy)
+  drivers <- gap_drivers(data, gappy, alpha, asked)
+  pairs <- missing_together(data, gappy, asked)
 
   items <- list()
   followed <- gappy[!vapply(drivers, is.null, logical(1))]
   for (g in utils::head(followed, max_detailed)) {
-    items <- c(items, driver_items(g, data, drivers[[g]], mar_res))
+    items <- c(items, driver_items(g, asked_rows(data, g, asked), drivers[[g]], mar_res))
   }
   if (length(followed) > max_detailed) {
     rest <- followed[-seq_len(max_detailed)]
@@ -36,9 +42,19 @@ findings_lines <- function(data, mcar_res, mar_res, alpha) {
   }
   even <- setdiff(gappy, c(followed, pairs$g, pairs$h))
   if (length(even)) {
-    items <- c(items, even_items(even, data, mcar_res, mar_res, alpha))
+    items <- c(items, even_items(even, data, mcar_res, mar_res, alpha, asked))
   }
   format_items(items)
+}
+
+asked_mask <- function(asked, g, n) {
+  if (is.null(asked[[g]])) rep(TRUE, n) else asked[[g]]
+}
+
+# The rows of `data` where column `g` was asked (all rows for most columns).
+asked_rows <- function(data, g, asked) {
+  rows <- asked[[g]]
+  if (is.null(rows)) data else data[rows, , drop = FALSE]
 }
 
 # Number the findings and indent their sub-points and tables.
@@ -93,13 +109,14 @@ in_group <- function(x, level) {
 # is compared with every other: categorical ones (their gaps as a group of
 # their own) by a G-test, numeric ones by a logistic regression on the rows
 # where they are recorded. Bonferroni-adjusted across all comparisons.
-gap_drivers <- function(data, gappy, alpha) {
+gap_drivers <- function(data, gappy, alpha, asked = list()) {
   res <- stats::setNames(vector("list", length(gappy)), gappy)
   for (g in gappy) {
-    miss <- is.na(data[[g]])
+    dg <- asked_rows(data, g, asked)
+    miss <- is.na(dg[[g]])
     tests <- list()
-    for (cn in setdiff(names(data), g)) {
-      r <- tryCatch(driver_test(miss, data[[cn]]), error = function(e) NULL)
+    for (cn in setdiff(names(dg), g)) {
+      r <- tryCatch(driver_test(miss, dg[[cn]]), error = function(e) NULL)
       if (!is.null(r) && !is.na(r$p)) {
         r$column <- cn
         tests[[length(tests) + 1]] <- r
@@ -400,14 +417,17 @@ and_list <- function(x) {
 
 # Pairs of columns with gaps where one is always missing when the other is:
 # `g` is missing wherever `h` is (`same`: and nowhere else). At most 3.
-missing_together <- function(data, gappy) {
+missing_together <- function(data, gappy, asked = list()) {
   g <- h <- character(0)
   same <- logical(0)
+  n <- nrow(data)
   for (hh in gappy) {
     for (gg in gappy) {
       if (gg == hh) next
-      mh <- is.na(data[[hh]])
-      mg <- is.na(data[[gg]])
+      # Only rows where both questions were asked.
+      rows <- asked_mask(asked, hh, n) & asked_mask(asked, gg, n)
+      mh <- is.na(data[[hh]])[rows]
+      mg <- is.na(data[[gg]])[rows]
       if (sum(mh) < 5 || !all(mg[mh])) next
       s <- all(mh == mg)
       if (s && match(gg, gappy) < match(hh, gappy)) next
@@ -437,14 +457,25 @@ together_item <- function(g, h, same) {
 # Findings for columns whose gaps follow no other column. Each is checked
 # with Little's test on that column and the fully recorded numeric columns
 # (the whole data's test when there are none).
-even_items <- function(even, data, mcar_res, mar_res, alpha) {
+even_items <- function(even, data, mcar_res, mar_res, alpha, asked = list()) {
   prep <- prepare_data(data)
   col_p <- vapply(even, function(v) {
-    p <- tryCatch(little_column(prep$data[[v]], prep), error = function(e) NA_real_)
+    pv <- subset_prep(prep, asked[[v]])
+    p <- tryCatch(little_column(pv$data[[v]], pv), error = function(e) NA_real_)
     if (is.na(p)) mcar_res$p_value else p
   }, numeric(1))
+  # One line per MNAR status. When the columns differ, each line says which
+  # columns it is about.
   status <- function(cols) {
-    unique(vapply(cols, function(v) mnar_status(v, mar_res, "MNAR"), ""))
+    s <- vapply(cols, function(v) mnar_status(v, mar_res, "MNAR"), "")
+    u <- unique(s)
+    if (length(u) <= 1) {
+      return(u)
+    }
+    vapply(u, function(x) {
+      x <- sub("^But ", "", x)
+      paste0("For ", backtick_some(cols[s == x | s == paste("But", x)]), ": ", x)
+    }, "", USE.NAMES = FALSE)
   }
   items <- list()
   differ <- even[!is.na(col_p) & col_p < alpha]
@@ -481,7 +512,9 @@ even_items <- function(even, data, mcar_res, mar_res, alpha) {
   } else {
     "any of the other columns"
   }
-  frac <- fmt_pct(range(vapply(even, function(v) mean(is.na(data[[v]])), 0)))
+  frac <- fmt_pct(range(vapply(even, function(v) {
+    mean(is.na(asked_rows(data, v, asked)[[v]]))
+  }, 0)))
   share <- if (length(even) == 1) {
     paste0("About ", frac[1], " of its values are missing")
   } else if (frac[1] == frac[2]) {

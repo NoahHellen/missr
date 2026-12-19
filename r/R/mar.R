@@ -85,8 +85,34 @@
 #' share missing, and how much the instrument explains about the column
 #' beyond the other columns.
 #'
-#' Columns with gaps that are factors with more than two levels cannot be
-#' score-tested and are reported as "Not testable".
+#' **Before testing.** Some data have structure in their gaps that would
+#' stop the tests running. missr accounts for it and lists what it assumed
+#' under "What missr assumed about your data" in the print-out (and in
+#' `assumptions`). Each step only changes columns that could not be tested
+#' otherwise, so data without such structure give the same results as
+#' missr 2.3.1.
+#'
+#' * *Questions not asked.* When a column with gaps is missing in every row
+#'   where a fully recorded column has certain values (at least 20 rows), and
+#'   the fully recorded columns separate its missing and recorded rows, missr
+#'   reads those gaps as questions not asked, as when a questionnaire skips
+#'   questions that don't apply ("If yes: ..."). They are not missing
+#'   answers, so the column is tested only on the rows where it was asked
+#'   (up to three such rules per column, see `skips`). A column whose every
+#'   gap is a question not asked is reported as "Not asked" and doesn't count
+#'   towards the verdict.
+#' * *Ordered categories.* A column with gaps that is an ordered factor, or a
+#'   factor whose 3 or more levels are all numbers, is tested as numbers:
+#'   1, 2, 3, ... in the order of its levels, or the numbers themselves.
+#' * *Other categories.* A column with gaps with 3 to 20 unordered categories
+#'   is tested one category at a time as a yes/no column. Its p-value is the
+#'   smallest one times the number of categories (Bonferroni).
+#' * *Fewer columns compared.* When the fully recorded columns together
+#'   separate a column's missing and recorded rows, usually because it has
+#'   too few gaps for that many columns, the score test uses only the
+#'   columns most linked to its gaps that don't separate them: one per 10
+#'   gaps, at least one. If a column left out drives the gaps, the score test
+#'   can mistake that for MNAR.
 #'
 #' @param data A data frame.
 #' @param instrument Optional. A named character vector pairing a column with
@@ -113,13 +139,20 @@
 #'   `test` (`"score"` or `"instrument"`), `instrument`, `statistic` (z for
 #'   the score test, likelihood ratio for the instrument test), `p_value`,
 #'   `p_adjusted` (Holm), `power` (instrument test only), `conclusion` and
-#'   `note`.}
+#'   `note`. `conclusion` is "Not asked" for a column whose every gap is a
+#'   question not asked.}
 #' \item{link}{A [tibble::tibble()] with one row per column with gaps:
 #'   `variable`, `p_value` and `p_adjusted` (Holm) of a check of whether its
 #'   gaps follow any fully recorded column, in a straight line or a curve.
 #'   [missr()] uses it to tell MCAR from MAR.}
 #' \item{candidates}{A [tibble::tibble()] of suggested instruments that were
 #'   not used.}
+#' \item{skips}{A [tibble::tibble()] with one row per column with questions
+#'   not asked (see "Before testing"): `variable`, `asked_when` (the rule),
+#'   `not_asked` (rows where it was not asked) and `missing_answers` (gaps
+#'   where it was asked). Empty for most data.}
+#' \item{assumptions}{What missr assumed about the data before testing, as
+#'   lines of text, printed with the result. Empty for most data.}
 #' \item{alpha, instrument, verbose}{The arguments used.}
 #'
 #' @references

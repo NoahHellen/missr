@@ -47,8 +47,8 @@ next_steps <- function(x, fn = "mar", untested = TRUE) {
     out <- c(
       out,
       wrap(
-        "- An instrument for ", backtick(needs_instrument), ". ",
-        instrument_explainer
+        "- An instrument for ", backtick_some(needs_instrument, max_listed),
+        ". ", instrument_explainer
       ),
       if (nrow(cand) > 0) {
         c(
@@ -63,7 +63,13 @@ next_steps <- function(x, fn = "mar", untested = TRUE) {
         )
       },
       if (length(no_cand) > 0) {
-        wrap("No candidate in your data for ", backtick(no_cand),
+        wrap("No candidate in your data for ",
+          if (length(no_cand) == length(needs_instrument) &&
+            length(no_cand) > max_listed) {
+            "any of them"
+          } else {
+            backtick_some(no_cand, max_listed)
+          },
           ": consider adding one.",
           indent = 2
         )
@@ -73,7 +79,7 @@ next_steps <- function(x, fn = "mar", untested = TRUE) {
   if (length(weak) > 0) {
     out <- c(out, wrap(
       "- More rows, or an instrument more closely linked to ",
-      backtick(weak), ". The instrument test found no sign of MNAR, but ",
+      backtick_some(weak, max_listed), ". The instrument test found no sign of MNAR, but ",
       "had too little data to rule it out."
     ))
   }
@@ -85,19 +91,30 @@ next_steps <- function(x, fn = "mar", untested = TRUE) {
     rows <- tests[tests$variable %in% untested &
       tests$conclusion == "Not testable", ]
     rows <- rows[!duplicated(rows$variable), ]
+    shown <- seq_len(min(nrow(rows), max_lines))
     out <- c(
       out, "", "Can't be tested for MNAR:",
-      unlist(lapply(seq_len(nrow(rows)), function(i) {
+      unlist(lapply(shown, function(i) {
         strwrap(paste0("`", rows$variable[i], "`: ", rows$note[i]),
           width = 76, indent = 2, exdent = 4
         )
-      }))
+      })),
+      if (nrow(rows) > max_lines) {
+        paste0("  ... and ", nrow(rows) - max_lines, " more (see `tests`)")
+      }
     )
   }
   out
 }
 
 `%||%` <- function(a, b) if (is.null(a) || is.na(a)) b else a
+
+# Longest list of columns printed in full in a sentence, and most per-column
+# reasons or lines shown; beyond that, "... and 12 more columns". Data with
+# a handful of columns with gaps are never shortened.
+max_listed <- 8
+max_reasons <- 3
+max_lines <- 10
 
 # Why a "MNAR or MAR" result is not an answer, one sentence per reason.
 mnar_or_mar_reasons <- function(res) {
@@ -223,7 +240,10 @@ fmt_num <- function(x) {
 #' @return `x`, invisibly.
 #' @export
 print.missr_mar <- function(x, verbose = x$verbose, ...) {
-  cat(c(strwrap(x$verdict, width = 76), next_steps(x)), sep = "\n")
+  cat(c(
+    strwrap(x$verdict, width = 76), next_steps(x),
+    assumptions_block(x$assumptions)
+  ), sep = "\n")
   if (isTRUE(verbose)) {
     cat("\n")
     print_mar_details(x)
@@ -305,7 +325,9 @@ print_mar_details <- function(x) {
 #' @rdname print.missr_mar
 #' @export
 print.missr_mcar <- function(x, verbose = x$verbose, ...) {
-  cat(strwrap(x$verdict, width = 76), sep = "\n")
+  cat(c(strwrap(x$verdict, width = 76), assumptions_block(x$assumptions)),
+    sep = "\n"
+  )
   if (isTRUE(verbose)) {
     cat("\n")
     print_mcar_details(x)

@@ -50,7 +50,7 @@ little_column <- function(y, prep) {
   }
   d <- data.frame(prep$data[num], .y = y)
   tryCatch(
-    suppressWarnings(mcar(d))$p_value,
+    suppressWarnings(mcar_test(d, gaps = list()))$p_value,
     error = function(e) NA_real_
   )
 }
@@ -173,9 +173,12 @@ column_features <- function(y, g, prep, X_lin, X_spl) {
   st <- score_test(y, X_lin, X_spl)
   f$score <- abs(st$statistic)
 
-  # Cross check against the other columns with gaps.
+  # Cross check against the other columns with gaps. With many of them
+  # (questionnaires), only the `max_cross` whose values differ most between
+  # rows with and without a gap in this column are checked: each check costs
+  # two logistic fits.
   cross_p <- numeric(0)
-  for (z in setdiff(prep$gappy, g)) {
+  for (z in cross_columns(d, setdiff(prep$gappy, g), prep$data)) {
     zz <- prep$data[[z]]
     if (!is.numeric(zz)) next
     oz <- !is.na(zz)
@@ -195,21 +198,98 @@ column_features <- function(y, g, prep, X_lin, X_spl) {
   unlist(f)
 }
 
+# The other columns with gaps to cross check against: all of them, or with
+# more than `max_cross`, those whose recorded values differ most between rows
+# with and without a gap (d = 1 where missing).
+max_cross <- 10
+cross_columns <- function(d, others, data) {
+  if (length(others) <= max_cross) {
+    return(others)
+  }
+  r <- vapply(others, function(z) {
+    zz <- data[[z]]
+    if (!is.numeric(zz)) {
+      return(NA_real_)
+    }
+    oz <- !is.na(zz)
+    abs(suppressWarnings(stats::cor(zz[oz], d[oz])))
+  }, numeric(1))
+  others[order(-r, na.last = NA)][seq_len(min(max_cross, sum(!is.na(r))))]
+}
+
+# The learned model was trained on data with 150 to 2,000 rows, about 10
+# fully recorded covariates (13 in the Boston benchmarks) and 1 to 3 columns
+# with gaps (data-raw/mechanism_model/generators.R). Far beyond that its
+# guesses can't be trusted: on made-up questionnaires with about 100
+# columns with gaps (far beyond the training data) it said MAR for every
+# column, whether the gaps were MAR, MCAR or MNAR. So beyond these limits
+# missr guesses from pieces of the data instead (pieces.R), or gives no
+# best guess and says why. Data a little beyond the training range (the benchmarks, with up to
+# 2,287 rows and 13 covariates) keep their guess.
+model_limits <- c(rows = 5000, n_cov = 20, n_gappy = 6)
+
+# How the data go beyond the learned model's limits, as phrases (none if
+# they don't).
+outside_range <- function(f) {
+  if (!nrow(f)) {
+    return(character(0))
+  }
+  rows <- round(exp(max(f[, "log_n"])))
+  cov <- max(f[, "n_cov"])
+  gappy <- max(f[, "n_gappy"])
+  over <- c(
+    if (rows > model_limits[["rows"]]) paste(fmt_count(rows), "rows"),
+    if (cov > model_limits[["n_cov"]]) paste(cov, "fully recorded covariates"),
+    if (gappy > model_limits[["n_gappy"]]) paste(gappy, "columns with gaps")
+  )
+  over
+}
+
+model_range_text <- paste0(
+  "missr's learned model was trained on data with up to 2,000 rows, about ",
+  "10 fully recorded covariates and 3 columns with gaps."
+)
+
+# A line saying why the learned model wasn't used, or none if the data are
+# within its limits.
+outside_range_lines <- function(f) {
+  over <- outside_range(f)
+  if (!length(over)) {
+    return(character(0))
+  }
+  strwrap(paste0(
+    "- No best guess: ", model_range_text, " Your data has ", and_list(over),
+    ". So far beyond what it was ",
+    "trained on, its guesses can't be trusted, so missr didn't use it."
+  ), width = 76, indent = 2, exdent = 4)
+}
+
 # One row of features per column with gaps that can be classified (numeric
 # or two-level factor). Returns a matrix with row names = column names.
-mechanism_features <- function(data) {
+# `asked`: for columns with questions not asked (see gaps.R), the rows where
+# they were asked; such a column is described on those rows only.
+mechanism_features <- function(data, asked = list()) {
   prep <- prepare_data(data)
   X_lin <- build_design(prep$data, prep$complete, spline_df = 0)
   X_spl <- build_design(prep$data, prep$complete, spline_df = 3)
   rows <- list()
   for (g in prep$gappy) {
-    y <- prep$data[[g]]
+    pg <- subset_prep(prep, asked[[g]])
+    y <- pg$data[[g]]
+    if (!anyNA(y)) next
     if (is.factor(y)) {
       if (nlevels(droplevels(y)) != 2) next
       y <- as.numeric(droplevels(y)) - 1
     }
     if (!is.numeric(y)) next
-    rows[[g]] <- column_features(y, g, prep, X_lin, X_spl)
+    rows[[g]] <- if (is.null(asked[[g]])) {
+      column_features(y, g, prep, X_lin, X_spl)
+    } else {
+      column_features(
+        y, g, pg, build_design(pg$data, pg$complete, spline_df = 0),
+        build_design(pg$data, pg$complete, spline_df = 3)
+      )
+    }
   }
   if (!length(rows)) {
     return(matrix(
@@ -273,15 +353,44 @@ predict_mechanism <- function(f, model = mechanism_model) {
 # definitions: MNAR if any column is most likely MNAR, otherwise MAR if any
 # is MAR, otherwise MCAR. `probability` is that of the column deciding it
 # (the highest for MNAR or MAR, the lowest for MCAR).
-likely_mechanism <- function(data, mcar_res, mar_res, alpha) {
-  f <- tryCatch(
-    suppressWarnings(mechanism_features(data)),
-    error = function(e) NULL
+likely_mechanism <- function(data, mcar_res, mar_res, alpha, asked = list()) {
+  # Too far beyond the training data: no guess, only the reason. Checked on
+  # the sizes first, which are quick, before the features, which are not.
+  prep <- prepare_data(data)
+  sizes <- matrix(
+    c(
+      log(nrow(data)),
+      ncol(build_design(prep$data, prep$complete, spline_df = 0)) - 1,
+      length(prep$gappy)
+    ),
+    nrow = 1, dimnames = list(NULL, c("log_n", "n_cov", "n_gappy"))
   )
-  if (is.null(f) || !nrow(f)) {
-    return(NULL)
+  range_of <- sizes
+  outside <- outside_range_lines(sizes)
+  if (!length(outside)) {
+    f <- tryCatch(
+      suppressWarnings(mechanism_features(data, asked)),
+      error = function(e) NULL
+    )
+    if (is.null(f) || !nrow(f)) {
+      return(NULL)
+    }
+    outside <- outside_range_lines(f)
+    range_of <- f
   }
-  p <- predict_mechanism(f)
+  # Beyond the main model's range: with enough rows, the pieces model
+  # (pieces.R); otherwise no guess, only the reason.
+  in_pieces <- length(outside) > 0
+  if (in_pieces) {
+    p <- if (nrow(data) >= piece_size[["rows"]]) {
+      tryCatch(suppressWarnings(pieces_mechanism(data, asked)), error = function(e) NULL)
+    }
+    if (is.null(p)) {
+      return(list(skipped = TRUE, assumptions = outside))
+    }
+  } else {
+    p <- predict_mechanism(f)
+  }
   tests <- mar_res$tests
   renorm <- function(row) {
     if (sum(row) <= 0) row[] <- c(0, 0.5, 0.5)
@@ -301,6 +410,15 @@ likely_mechanism <- function(data, mcar_res, mar_res, alpha) {
     p[v, ] <- renorm(p[v, ])
   }
   likely <- colnames(p)[max.col(p, ties.method = "first")]
+  # From pieces, a column is called MNAR only with a probability of at least
+  # `pieces_mnar_bar`, otherwise the likelier of MCAR and MAR (see
+  # pieces_lines()).
+  leaning <- character(0)
+  if (in_pieces) {
+    weak <- likely == "MNAR" & p[, "MNAR"] < pieces_mnar_bar
+    leaning <- rownames(p)[weak]
+    likely[weak] <- ifelse(p[weak, "MAR"] >= p[weak, "MCAR"], "MAR", "MCAR")
+  }
   # Little's test found the data are not MCAR: at least one column is not.
   little_rejects <- !is.na(mcar_res$p_value) && mcar_res$p_value < alpha
   if (little_rejects && all(likely == "MCAR")) {
@@ -308,12 +426,17 @@ likely_mechanism <- function(data, mcar_res, mar_res, alpha) {
     p[v, "MCAR"] <- 0
     p[v, ] <- renorm(p[v, ])
     likely[v] <- colnames(p)[which.max(p[v, ])]
+    if (in_pieces && likely[v] == "MNAR" && p[v, "MNAR"] < pieces_mnar_bar) {
+      likely[v] <- "MAR"
+    }
   }
 
   prep <- prepare_data(data)
   reason <- vapply(seq_along(likely), function(i) {
     tryCatch(
-      suppressWarnings(column_reason(rownames(p)[i], likely[i], prep)),
+      suppressWarnings(column_reason(
+        rownames(p)[i], likely[i], subset_prep(prep, asked[[rownames(p)[i]]])
+      )),
       error = function(e) NA_character_
     )
   }, character(1))
@@ -333,7 +456,11 @@ likely_mechanism <- function(data, mcar_res, mar_res, alpha) {
     "MCAR"
   }
   deciding <- likely == mechanism
-  probability <- if (mechanism == "MCAR") {
+  probability <- if (in_pieces && mechanism != "MNAR") {
+    # From pieces, MAR or MCAR is only "no column clearly MNAR": the average
+    # over the columns deciding it, not the most certain of them.
+    mean(p[deciding, mechanism])
+  } else if (mechanism == "MCAR") {
     min(p[, "MCAR"])
   } else {
     max(p[deciding, mechanism])
@@ -342,7 +469,9 @@ likely_mechanism <- function(data, mcar_res, mar_res, alpha) {
     mechanism = mechanism,
     probability = probability,
     driven_by = rownames(p)[deciding],
-    columns = columns
+    columns = columns,
+    pieces = in_pieces,
+    assumptions = if (in_pieces) pieces_lines(outside_range(range_of), leaning) else character(0)
   )
 }
 
@@ -470,14 +599,16 @@ column_reason <- function(g, likely, prep) {
 
 likely_verdict <- function(likely) {
   prob <- likely$probability
-  lead <- if (prob >= 0.8) {
+  lead <- if (isTRUE(likely$pieces) && likely$mechanism != "MNAR") {
+    "Leaning towards"
+  } else if (prob >= 0.8) {
     "Most likely"
   } else if (prob >= 0.6) {
     "Probably"
   } else {
     "Leaning towards"
   }
-  cols <- backtick(likely$driven_by)
+  cols <- backtick_some(likely$driven_by, max_listed)
   head <- switch(likely$mechanism,
     MCAR = paste0(
       lead, " MCAR (estimated probability ", fmt_pct(prob), "): the gaps ",
@@ -494,11 +625,23 @@ likely_verdict <- function(likely) {
       "itself."
     )
   )
+  if (isTRUE(likely$pieces) && likely$mechanism != "MNAR") {
+    head <- paste(
+      head, "No column is clearly MNAR, but on data this large missr can't",
+      "rule MNAR out (see what missr assumed)."
+    )
+  }
   # Why, in terms of the data, for the columns deciding a MAR or MNAR answer.
   why <- NULL
   if (likely$mechanism != "MCAR") {
     rows <- likely$columns[likely$columns$variable %in% likely$driven_by, ]
     why <- rows$reason[!is.na(rows$reason)]
+    if (length(why) > max_reasons) {
+      why <- c(why[seq_len(max_reasons)], paste0(
+        "(Reasons for the other ", length(why) - max_reasons, " columns are ",
+        "in `columns`.)"
+      ))
+    }
   }
   # The runner-up, when it is close.
   runner <- NULL

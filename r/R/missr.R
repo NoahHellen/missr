@@ -84,7 +84,44 @@
 #' Berrett & Samworth 2023), when values go missing at both extremes or in
 #' the middle, and when data are missing by design along the column's best
 #' predictor (e.g. everyone under some age), which looks like MNAR. Columns
-#' with gaps that are factors with more than two levels are not classified.
+#' with gaps that are unordered factors with more than two levels are not
+#' classified. Questions not asked (see "Before testing" in [mar()]) are
+#' classified on the rows where they were asked.
+#'
+#' The model was trained on data with 150 to 2,000 rows, up to about 10
+#' fully recorded covariates and 1 to 3 columns with gaps. Far beyond that
+#' (more than 5,000 rows, 20 fully recorded covariates or 6 columns with
+#' gaps) its guesses can't be trusted. Such data, if they have at least
+#' 2,000 rows, are guessed from pieces instead: for each column with gaps,
+#' 5 random pieces of about 2,000 rows, each with the 3 fully recorded
+#' columns most linked to its gaps, 6 others at random and 2 other columns
+#' with gaps, go to a second model trained on such pieces of made-up
+#' questionnaires, and its answers are averaged (averaging over random sets
+#' of columns, as the PKLM test of Spohn et al. 2025 does). A column is
+#' called MNAR only when its averaged probability is at least 80%: on test
+#' questionnaires, 98% of columns called MNAR this way were MNAR, but only
+#' about 1 in 7 MNAR columns was found. So from pieces, MAR or MCAR means
+#' "no column is clearly MNAR", and is always worded "leaning towards".
+#' Smaller data beyond the range get no best guess. Either way missr says
+#' what it did under "What missr assumed about your data".
+#'
+#' **A likely story.** Whenever missr names a mechanism, it also tells a
+#' likely story behind the gaps in everyday words, clearly marked as a
+#' guess. For MAR: which recorded column the gaps follow most, in which
+#' group they are more common (e.g. "people with higher hours worked",
+#' with the share missing in and outside it), other columns the gaps
+#' follow, and a plausible reason. For MNAR: whether high or low values
+#' seem to be going missing and why that might be, and, if the gaps also
+#' follow a recorded column, the MAR story that would explain them instead.
+#' For MCAR: the kinds of chance events that look like it. Reasons are
+#' picked from common topics recognised in a column's name or label (age,
+#' sex, education, income, work, migration or language, health, region),
+#' otherwise a general one. missr can't know why values went missing:
+#' check whether the story fits how the data were collected. Labels are
+#' read from the data (attribute `"label"`, and value labels in
+#' `"labels"`, as set when haven reads SPSS or Stata files) or given in
+#' `labels`. When the columns a story names have no labels, it ends with a
+#' tip showing how to add them, with those columns filled in.
 #'
 #' See [mar()] for what an instrument is and how the tests work, and
 #' [mcar()] for Little's test.
@@ -93,6 +130,10 @@
 #' @param model If `TRUE`, also run the learned model and give its best guess
 #'   when the formal tests can't settle the mechanism. Experimental. Default
 #'   `FALSE`.
+#' @param labels Optional: what columns mean, as a named character vector,
+#'   e.g. `c(wage = "Monthly wage", hours = "Hours worked per week")`. Used
+#'   only for the likely story. Labels stored in the data (attribute
+#'   `"label"`) are used when this is not given.
 #'
 #' @return An object of class `missr_result`, a list with:
 #' \item{verdict}{The verdict.}
@@ -116,6 +157,12 @@
 #' \item{mcar}{The full [mcar()] result.}
 #' \item{mar}{The full [mar()] result.}
 #' \item{alpha, instrument, model, verbose}{The arguments used.}
+#' \item{assumptions}{What missr assumed about the data before testing (see
+#'   "Before testing" in [mar()]), as lines of text, printed with the result.
+#'   Empty for most data.}
+#' \item{story}{A likely story behind the gaps, as lines of text, printed
+#'   with the result (see "A likely story"). Empty when missr names no
+#'   mechanism.}
 #'
 #' @references
 #' Miao W, Tchetgen Tchetgen EJ. On varieties of doubly robust estimators
@@ -128,6 +175,13 @@
 #' Berrett TB, Samworth RJ. Optimal nonparametric testing of Missing
 #' Completely At Random and its connections to compatibility. Annals of
 #' Statistics. 2023;51(5):2170-93. \doi{10.1214/23-AOS2326}
+#'
+#' Spohn M-L, Naef J, Michel L, Meinshausen N. PKLM: A flexible MCAR test
+#' using classification. Psychometrika. 2025;90:280-303. arXiv:2109.10150.
+#'
+#' Collins LM, Schafer JL, Kam C-M. A comparison of inclusive and
+#' restrictive strategies in modern missing data procedures. Psychological
+#' Methods. 2001;6:330-51.
 #'
 #' @seealso [mcar()] and [mar()] for the individual tests.
 #'
@@ -149,17 +203,29 @@
 #' res$mechanism
 #' print(res, verbose = TRUE)
 missr <- function(data, instrument = NULL, alpha = 0.01, model = FALSE,
-                  verbose = FALSE) {
+                  verbose = FALSE, labels = NULL) {
   check_input(data)
   check_alpha(alpha)
   check_model(model)
   check_verbose(verbose)
+  check_labels(labels, data)
 
-  mar_res <- mar(data, instrument = instrument, alpha = alpha)
-  mcar_res <- mcar(data, alpha = alpha)
+  # Questions not asked (see gaps.R), found once for all the tests.
+  gaps <- inspect_gaps(data)
+  mar_res <- new_missr_mar(
+    run_mar_tests(data, instrument = instrument, alpha = alpha, gaps = gaps),
+    verbose = FALSE
+  )
+  mcar_res <- mcar_test(data, alpha = alpha, gaps = gaps)
 
   formal <- combine_results(mcar_res, mar_res, alpha)
-  likely <- if (model) likely_mechanism(data, mcar_res, mar_res, alpha)
+  likely <- if (model) {
+    likely_mechanism(data, mcar_res, mar_res, alpha, asked = gaps$asked)
+  }
+  # Data too far beyond the model's training data get no guess, only the
+  # reason (an assumption line).
+  model_note <- likely$assumptions
+  if (isTRUE(likely$skipped)) likely <- NULL
   confident <- !is.na(formal$mechanism)
 
   if (confident || is.null(likely)) {
@@ -173,7 +239,29 @@ missr <- function(data, instrument = NULL, alpha = 0.01, model = FALSE,
   }
 
   findings <- tryCatch(
-    suppressWarnings(findings_lines(data, mcar_res, mar_res, alpha)),
+    suppressWarnings(
+      findings_lines(data, mcar_res, mar_res, alpha, asked = gaps$asked)
+    ),
+    error = function(e) character(0)
+  )
+
+  # The columns the likely story is about.
+  story_cols <- if (!confident && !is.null(likely)) {
+    if (mechanism == "MCAR") likely$columns$variable else likely$driven_by
+  } else if (identical(mechanism, "MNAR")) {
+    strsplit(mar_res$overall$driven_by %||% "", ", ")[[1]]
+  } else if (identical(mechanism, "MAR")) {
+    lk <- mar_res$link
+    followed <- lk$variable[!is.na(lk$p_adjusted) & lk$p_adjusted < alpha]
+    if (length(followed)) followed else unique(mar_res$tests$variable)
+  } else if (identical(mechanism, "MCAR")) {
+    "all"
+  }
+  story <- tryCatch(
+    suppressWarnings(story_lines(
+      data, mechanism, story_cols,
+      asked = gaps$asked, labels = labels, confident = confident
+    )),
     error = function(e) character(0)
   )
 
@@ -195,7 +283,11 @@ missr <- function(data, instrument = NULL, alpha = 0.01, model = FALSE,
       alpha = alpha,
       instrument = mar_res$instrument,
       model = model,
-      verbose = verbose
+      verbose = verbose,
+      assumptions = c(
+        mar_res$assumptions, mcar_res$assumptions, model_note
+      ),
+      story = story
     ),
     class = "missr_result"
   )
@@ -287,6 +379,7 @@ print.missr_result <- function(x, verbose = x$verbose, ...) {
   }
   wrap <- function(s) strwrap(s, width = 76)
   cat(wrap(x$verdict), sep = "\n")
+  if (length(x$story)) cat(x$story, sep = "\n")
   labels <- format(c(
     "MCAR (Little's test):",
     "Gaps follow a recorded column:",
@@ -313,6 +406,9 @@ print.missr_result <- function(x, verbose = x$verbose, ...) {
   if (length(x$next_steps)) {
     cat(x$next_steps, sep = "\n")
   }
+  if (length(x$assumptions)) {
+    cat(assumptions_block(x$assumptions), sep = "\n")
+  }
   if (!isTRUE(x$model) && !isTRUE(x$confident)) {
     cat("\n", model_hint_text, "\n", sep = "")
   }
@@ -324,6 +420,21 @@ print.missr_result <- function(x, verbose = x$verbose, ...) {
 }
 
 model_hint_text <- "For a best guess from a learned model, use model = TRUE."
+
+check_labels <- function(labels, data) {
+  if (is.null(labels)) {
+    return(invisible(TRUE))
+  }
+  if (!is.character(labels) || is.null(names(labels)) ||
+    any(!names(labels) %in% names(data))) {
+    stop(
+      "`labels` must be a named character vector whose names are columns ",
+      "of `data`, e.g. c(wage = \"Monthly wage\").",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
 
 check_model <- function(model) {
   if (!is.logical(model) || length(model) != 1 || is.na(model)) {

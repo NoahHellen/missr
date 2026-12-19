@@ -41,8 +41,8 @@ test_that("mar() returns the documented structure", {
   expect_named(
     res,
     c(
-      "verdict", "overall", "tests", "link", "candidates", "alpha",
-      "instrument", "verbose"
+      "verdict", "overall", "tests", "link", "candidates", "skips",
+      "assumptions", "alpha", "instrument", "verbose"
     )
   )
   expect_named(res$overall, c("result", "driven_by"))
@@ -101,7 +101,7 @@ test_that("no fully recorded columns gives 'Not testable'", {
   expect_output(print(res), "no fully recorded columns")
 })
 
-test_that("a factor column with more than two levels is not score-tested", {
+test_that("a factor column with more than two levels is tested category by category", {
   set.seed(2)
   d <- data.frame(
     x = stats::rnorm(200),
@@ -109,8 +109,10 @@ test_that("a factor column with more than two levels is not score-tested", {
   )
   d$g[1:30] <- NA
   res <- mar(d)
-  expect_true(is.na(res$tests$p_value))
-  expect_match(res$tests$note, "numeric column")
+  expect_false(is.na(res$tests$p_value))
+  expect_true(is.na(res$tests$note))
+  expect_match(paste(res$assumptions, collapse = " "), "each category was tested")
+  expect_output(print(res), "What missr assumed about your data")
 })
 
 test_that("a two-level factor column is score-tested as 0/1", {

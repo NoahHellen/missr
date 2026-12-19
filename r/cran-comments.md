@@ -1,13 +1,15 @@
 ## Submission summary
 
-This is a follow-up to 2.3.0, published on 2026-12-07. Sorry for the short
-interval. It changes only how `missr()` prints its result: by default it
-now explains, in plain words, what the missing-data terms mean, what it
-found in the data and what that means for the user. The previous technical
-print-out is still available with `verbose = TRUE`. No test, verdict or
-return value changes, apart from a new `findings` element in the result.
-
-The changes are listed in NEWS.md.
+This is a feature release following 2.3.1 (published 2026-12-10). In
+large questionnaires (skip logic, many category questions), most columns
+could not be tested; this release makes such data testable. Before testing, missr now recognises questions that were not
+asked (skip logic), tests ordered and unordered categories, and handles
+columns with few gaps; it states every such assumption in the print-out.
+`missr(model = TRUE)` gives its best guess for data beyond its model's
+training range by averaging over small pieces of the data, and `missr()`
+adds a plainly marked "likely story" behind the gaps, with a new `labels`
+argument. Results on data without that structure are unchanged; the
+details are in NEWS.md.
 
 ## Test environments
 
@@ -17,9 +19,10 @@ The changes are listed in NEWS.md.
 
 ## R CMD check results
 
-0 errors | 0 warnings | 1 note
+0 errors | 0 warnings | 0 notes
 
-* "Days since last update: 3". See the submission summary above.
+The PDF manual could not be built locally (no LaTeX installed); the Rd
+files contain only ASCII characters.
 
 ## revdepcheck results
 
