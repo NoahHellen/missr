@@ -567,12 +567,13 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.01,
   tests$conclusion <- ifelse(
     tests$variable %in% not_asked, "Not asked",
     ifelse(is.na(tests$p_adjusted), "Not testable",
-    ifelse(open_score, "MNAR or MAR",
-      ifelse(reject, "Evidence of MNAR",
-        ifelse(rules_out, "MNAR ruled out", "No evidence of MNAR")
+      ifelse(open_score, "MNAR or MAR",
+        ifelse(reject, "Evidence of MNAR",
+          ifelse(rules_out, "MNAR ruled out", "No evidence of MNAR")
+        )
       )
     )
-  ))
+  )
   tests$note[bends] <- paste0(
     note_bends, " (p ",
     ifelse(bend_p[bends] < 0.001, "< 0.001",
