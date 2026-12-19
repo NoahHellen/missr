@@ -43,6 +43,11 @@
 #'   there is not enough data to call the gaps random.}
 #' \item{missing_patterns}{Number of missing patterns}
 #' \item{alpha, verbose}{The arguments used.}
+#' \item{left_out}{Columns left out of the test because some of their gaps
+#'   are questions not asked (see "Before testing" in [mar()]). Empty for most
+#'   data.}
+#' \item{assumptions}{What missr assumed about the data, as lines of text,
+#'   printed with the result. Empty for most data.}
 #'
 #' @note Code is adapted from `mcar_test()` from the naniar package
 #' using base R instead of the tidyverse.
@@ -68,6 +73,21 @@ mcar <- function(data, alpha = 0.01, verbose = FALSE, debug = FALSE) {
   }
   check_alpha(alpha)
   check_verbose(verbose)
+  mcar_test(data, alpha = alpha, verbose = verbose, debug = debug)
+}
+
+# Little's test. `gaps` holds the questions not asked (see gaps.R): found
+# from the data if NULL; `list()` to skip that step (for one column at a
+# time, as in little_column()).
+mcar_test <- function(data, alpha = 0.01, verbose = FALSE, debug = FALSE,
+                      gaps = NULL) {
+  if (is.null(gaps)) gaps <- inspect_gaps(data)
+  # A question not asked in some rows makes its gaps follow the column that
+  # decides whether it is asked, which Little's test would read as "not
+  # MCAR". Its rows can't be left out for one column only, so the column is
+  # left out of the test.
+  left_out <- as.character(names(gaps$asked))
+  data <- data[setdiff(names(data), left_out)]
   if (any(vapply(data, function(x) is.character(x) || is.factor(x), logical(1)))) {
     warning(
       "Non-numeric columns encoded as integers - verify interpretable.",
@@ -104,7 +124,8 @@ mcar <- function(data, alpha = 0.01, verbose = FALSE, debug = FALSE) {
   }
   if (ncol(y) == 0 || !anyNA(y)) {
     return(new_missr_mcar(
-      NA_real_, NA_integer_, NA_real_, NA_integer_, NA_real_, alpha, verbose
+      NA_real_, NA_integer_, NA_real_, NA_integer_, NA_real_, alpha, verbose,
+      left_out
     ))
   }
 
@@ -127,7 +148,8 @@ mcar <- function(data, alpha = 0.01, verbose = FALSE, debug = FALSE) {
   )
   if (is.null(fit) || anyNA(fit$sigma) || anyNA(fit$mu)) {
     return(new_missr_mcar(
-      NA_real_, NA_integer_, NA_real_, NA_integer_, NA_real_, alpha, verbose
+      NA_real_, NA_integer_, NA_real_, NA_integer_, NA_real_, alpha, verbose,
+      left_out
     ))
   }
   mu <- fit$mu
@@ -186,7 +208,7 @@ mcar <- function(data, alpha = 0.01, verbose = FALSE, debug = FALSE) {
   p_val <- stats::pchisq(d2, df, lower.tail = FALSE)
   power <- mcar_power(ind, df, alpha)
 
-  new_missr_mcar(d2, df, p_val, total_miss, power, alpha, verbose)
+  new_missr_mcar(d2, df, p_val, total_miss, power, alpha, verbose, left_out)
 }
 
 # Columns that are exact linear combinations of earlier columns, judged on
@@ -225,7 +247,8 @@ mcar_power <- function(ind, df, alpha) {
   stats::pchisq(stats::qchisq(1 - alpha, df), df, ncp = ncp, lower.tail = FALSE)
 }
 
-new_missr_mcar <- function(d2, df, p_val, total_miss, power, alpha, verbose) {
+new_missr_mcar <- function(d2, df, p_val, total_miss, power, alpha, verbose,
+                           left_out = character(0)) {
   structure(
     list(
       verdict = mcar_verdict(p_val, power, alpha),
@@ -235,7 +258,9 @@ new_missr_mcar <- function(d2, df, p_val, total_miss, power, alpha, verbose) {
       power = power,
       missing_patterns = total_miss,
       alpha = alpha,
-      verbose = verbose
+      verbose = verbose,
+      left_out = left_out,
+      assumptions = assumption_lines(left_out = left_out)
     ),
     class = "missr_mcar"
   )

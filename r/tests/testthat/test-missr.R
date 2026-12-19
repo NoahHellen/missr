@@ -26,7 +26,7 @@ test_that("missr() returns the full mcar() and mar() results", {
     c(
       "verdict", "mechanism", "probability", "confident", "columns",
       "next_steps", "findings", "mcar", "mar", "alpha", "instrument",
-      "model", "verbose"
+      "model", "verbose", "assumptions", "story"
     )
   )
   expect_equal(res$mcar, mcar(companydata))

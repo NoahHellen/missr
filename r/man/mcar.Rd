@@ -28,6 +28,11 @@ standard deviation) between rows with and without gaps. Below 0.8,
 there is not enough data to call the gaps random.}
 \item{missing_patterns}{Number of missing patterns}
 \item{alpha, verbose}{The arguments used.}
+\item{left_out}{Columns left out of the test because some of their gaps
+are questions not asked (see "Before testing" in \code{\link[=mar]{mar()}}). Empty for most
+data.}
+\item{assumptions}{What missr assumed about the data, as lines of text,
+printed with the result. Empty for most data.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}

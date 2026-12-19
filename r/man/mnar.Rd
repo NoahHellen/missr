@@ -36,13 +36,20 @@ unclear.}
 \code{test} (\code{"score"} or \code{"instrument"}), \code{instrument}, \code{statistic} (z for
 the score test, likelihood ratio for the instrument test), \code{p_value},
 \code{p_adjusted} (Holm), \code{power} (instrument test only), \code{conclusion} and
-\code{note}.}
+\code{note}. \code{conclusion} is "Not asked" for a column whose every gap is a
+question not asked.}
 \item{link}{A \code{\link[tibble:tibble]{tibble::tibble()}} with one row per column with gaps:
 \code{variable}, \code{p_value} and \code{p_adjusted} (Holm) of a check of whether its
 gaps follow any fully recorded column, in a straight line or a curve.
 \code{\link[=missr]{missr()}} uses it to tell MCAR from MAR.}
 \item{candidates}{A \code{\link[tibble:tibble]{tibble::tibble()}} of suggested instruments that were
 not used.}
+\item{skips}{A \code{\link[tibble:tibble]{tibble::tibble()}} with one row per column with questions
+not asked (see "Before testing"): \code{variable}, \code{asked_when} (the rule),
+\code{not_asked} (rows where it was not asked) and \code{missing_answers} (gaps
+where it was asked). Empty for most data.}
+\item{assumptions}{What missr assumed about the data before testing, as
+lines of text, printed with the result. Empty for most data.}
 \item{alpha, instrument, verbose}{The arguments used.}
 }
 \description{

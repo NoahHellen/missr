@@ -45,11 +45,30 @@ prepare_data <- function(data) {
     if (is.character(x) || is.logical(x)) factor(x) else x
   })
   has_na <- vapply(data, anyNA, logical(1))
+  # Columns with gaps whose 3 or more categories have an order (ordered
+  # factors, or levels that are all numbers) are tested as numbers. Fully
+  # recorded columns stay factors, so the covariates don't change.
+  recoded <- names(data)[has_na & vapply(data, is_ordinal, logical(1))]
+  for (v in recoded) data[[v]] <- ordinal_scores(data[[v]])
   list(
     data = data,
     gappy = names(data)[has_na],
-    complete = names(data)[!has_na]
+    complete = names(data)[!has_na],
+    recoded = recoded
   )
+}
+
+is_ordinal <- function(x) {
+  if (!is.factor(x) || nlevels(droplevels(x)) < 3) {
+    return(FALSE)
+  }
+  is.ordered(x) || !anyNA(suppressWarnings(as.numeric(levels(droplevels(x)))))
+}
+
+ordinal_scores <- function(x) {
+  x <- droplevels(x)
+  num <- suppressWarnings(as.numeric(levels(x)))
+  if (!anyNA(num)) num[as.integer(x)] else as.numeric(as.integer(x))
 }
 
 check_instrument <- function(instrument, prep) {
@@ -145,6 +164,9 @@ build_design <- function(data, cols, spline_df = 0) {
 note_bends <- "whether values are missing bends with the fully recorded columns"
 note_low_power <- "too little data or too weak an instrument to rule out MNAR"
 note_disagree <- "the instrument test ruled out MNAR, so the two tests disagree"
+note_separates <-
+  "the fully recorded columns separate missing from recorded rows (almost) perfectly"
+note_not_asked <- "every gap is a question not asked, so no answers are missing"
 note_unconfirmed <- paste(
   "the score test alone often raises false alarms; an instrument test can",
   "confirm it"
@@ -194,13 +216,11 @@ score_test <- function(y, X, Xm = X) {
   pi_hat <- fit_p$fitted.values
   # glm.fit can report convergence under quasi-complete separation (e.g.
   # values are never missing in one year), with fitted probabilities pinned
-  # at 0 or 1. Treat that as separation too.
+  # at 0 or 1. Treat that as separation too (same rule as separates()).
   separated <- any(pi_hat < 1e-8 | pi_hat > 1 - 1e-8)
   if (!fit_p$converged || separated ||
     any(!is.finite(fit_p$coefficients[!is.na(fit_p$coefficients)]))) {
-    return(untestable(
-      "the fully recorded columns separate missing from recorded rows (almost) perfectly"
-    ))
+    return(untestable(note_separates))
   }
 
   fit_m <- stats::lm.fit(Xm[obs, , drop = FALSE], y[obs])
@@ -417,20 +437,34 @@ find_candidates <- function(prep, gappy, instrument, threshold = 0.3) {
 
 # Run every test --------------------------------------------------------------
 
-run_mar_tests <- function(data, instrument = NULL, alpha = 0.01) {
+run_mar_tests <- function(data, instrument = NULL, alpha = 0.01,
+                          gaps = NULL) {
   check_input(data)
   check_alpha(alpha)
   prep <- prepare_data(data)
   instrument <- check_instrument(instrument, prep)
+  # Questions not asked (see gaps.R): each such column is tested only on the
+  # rows where it was asked.
+  if (is.null(gaps)) gaps <- find_skips(prep)
 
   # Outcome mean model: flexible (splines), so curves are not mistaken for
   # MNAR. Missingness model: linear logistic, as in Wang, Lu & Liu (2023).
-  X_mean <- build_design(prep$data, prep$complete, spline_df = 3)
+  X_mean_all <- build_design(prep$data, prep$complete, spline_df = 3)
   rows <- list()
   bend_p <- numeric(0) # goodness-of-fit p-value per test row (NA if none)
   link_p <- stats::setNames(rep(NA_real_, length(prep$gappy)), prep$gappy)
+  categories <- character(0) # tested one category at a time
+  reduced <- list() # tested against fewer fully recorded columns
+  not_asked <- character(0) # every gap a question not asked
   for (g in prep$gappy) {
-    y <- prep$data[[g]]
+    asked <- gaps$asked[[g]]
+    pd <- if (is.null(asked)) prep$data else prep$data[asked, , drop = FALSE]
+    X_mean <- if (is.null(asked)) {
+      X_mean_all
+    } else {
+      build_design(pd, prep$complete, spline_df = 3)
+    }
+    y <- pd[[g]]
     if (is.factor(y) && nlevels(droplevels(y)) == 2) {
       y <- as.numeric(droplevels(y)) - 1
     }
@@ -439,17 +473,43 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.01) {
     # of the missingness model. This exclusion is what gives the tests power.
     others <- setdiff(prep$complete, w_name)
 
-    link_p[[g]] <- link_test(y, prep$data, prep$complete)
-    if (!is.numeric(y)) {
+    if (!anyNA(y)) {
+      not_asked <- c(not_asked, g)
+      bend_p[length(rows) + 1] <- NA_real_
+      rows[[length(rows) + 1]] <- tibble::tibble(
+        variable = g, test = "score", instrument = w_name,
+        statistic = NA_real_, p_value = NA_real_, power = NA_real_,
+        note = note_not_asked
+      )
+      next
+    }
+
+    link_p[[g]] <- link_test(y, pd, prep$complete)
+    test <- if (is.factor(y)) {
+      function(y, X, Xm) category_test(y, X, Xm)
+    } else {
+      score_test
+    }
+    if (!is.numeric(y) && !is.factor(y)) {
       res <- untestable("the score test needs a numeric column")
     } else {
-      X_prop <- build_design(prep$data, others, spline_df = 0)
-      res <- score_test(y, X_prop, X_mean)
+      X_prop <- build_design(pd, others, spline_df = 0)
+      res <- test(y, X_prop, X_mean)
+      if (identical(res$note, note_separates)) {
+        few <- few_gaps_test(y, pd, others, X_mean, test)
+        if (!is.null(few)) {
+          res <- few$res
+          X_prop <- build_design(pd, few$cols, spline_df = 0)
+          reduced[[g]] <- few$cols
+        }
+      }
+      if (is.factor(y) && !is.na(res$p_value)) categories <- c(categories, g)
     }
     bend_p[length(rows) + 1] <- if (is.na(res$p_value)) {
       NA_real_
     } else {
-      logistic_gof(y, X_prop, build_design(prep$data, others, spline_df = 3))
+      cov_cols <- if (is.null(reduced[[g]])) others else reduced[[g]]
+      logistic_gof(y, X_prop, build_design(pd, cov_cols, spline_df = 3))
     }
     rows[[length(rows) + 1]] <- tibble::tibble(
       variable = g, test = "score", instrument = w_name,
@@ -461,8 +521,8 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.01) {
       if (!is.numeric(y)) {
         res <- untestable("the instrument test needs a numeric column")
       } else {
-        X_other <- build_design(prep$data, others, spline_df = 3)
-        res <- instrument_test(y, X_other, prep$data[[w_name]], alpha)
+        X_other <- build_design(pd, others, spline_df = 3)
+        res <- instrument_test(y, X_other, pd[[w_name]], alpha)
       }
       bend_p[length(rows) + 1] <- NA_real_
       rows[[length(rows) + 1]] <- tibble::tibble(
@@ -505,13 +565,14 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.01) {
     disagree | unconfirmed
 
   tests$conclusion <- ifelse(
-    is.na(tests$p_adjusted), "Not testable",
+    tests$variable %in% not_asked, "Not asked",
+    ifelse(is.na(tests$p_adjusted), "Not testable",
     ifelse(open_score, "MNAR or MAR",
       ifelse(reject, "Evidence of MNAR",
         ifelse(rules_out, "MNAR ruled out", "No evidence of MNAR")
       )
     )
-  )
+  ))
   tests$note[bends] <- paste0(
     note_bends, " (p ",
     ifelse(bend_p[bends] < 0.001, "< 0.001",
@@ -537,7 +598,7 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.01) {
   driven_by <- unique(tests$variable[if (any(clear)) clear else ambiguous])
   result <- if (any(clear)) {
     "evidence_of_mnar"
-  } else if (all(prep$gappy %in% ruled_out_cols)) {
+  } else if (all(setdiff(prep$gappy, not_asked) %in% ruled_out_cols)) {
     "mnar_ruled_out"
   } else if (length(driven_by)) {
     "mnar_or_mar"
@@ -562,7 +623,12 @@ run_mar_tests <- function(data, instrument = NULL, alpha = 0.01) {
       p_value = unname(link_p),
       p_adjusted = stats::p.adjust(unname(link_p), method = "holm")
     ),
-    candidates = find_candidates(prep, prep$gappy, instrument),
+    candidates = find_candidates(prep, setdiff(prep$gappy, not_asked), instrument),
+    skips = gaps$skips,
+    assumptions = assumption_lines(
+      skips = gaps$skips, recoded = prep$recoded, categories = categories,
+      reduced = reduced
+    ),
     alpha = alpha,
     instrument = instrument
   )

@@ -27,6 +27,8 @@ plain_lines <- function(x) {
     "",
     wrap(plain_answer(formal$state, x)),
     plain_guess(x, wrap),
+    x$story,
+    assumptions_block(x$assumptions),
     "",
     "What missr found:",
     "",
@@ -83,7 +85,10 @@ plain_guess <- function(x, wrap) {
     return(NULL)
   }
   prob <- x$probability
-  lead <- if (prob >= 0.8) {
+  pieces <- from_pieces(x) && x$mechanism != "MNAR"
+  lead <- if (pieces) {
+    "leaning towards"
+  } else if (prob >= 0.8) {
     "most likely"
   } else if (prob >= 0.6) {
     "probably"
@@ -95,12 +100,12 @@ plain_guess <- function(x, wrap) {
   meaning <- switch(x$mechanism,
     MCAR = "the gaps look like pure chance.",
     MAR = paste0(
-      "the gaps in ", backtick(deciding), " seem to depend on other ",
-      "columns you recorded."
+      "the gaps in ", backtick_some(deciding, max_listed), " seem to depend ",
+      "on other columns you recorded."
     ),
     MNAR = paste0(
-      "whether a value of ", backtick(deciding), " is missing seems to ",
-      "depend on the value itself."
+      "whether a value of ", backtick_some(deciding, max_listed), " is ",
+      "missing seems to depend on the value itself."
     )
   )
   runner <- NULL
@@ -120,6 +125,12 @@ plain_guess <- function(x, wrap) {
         " likely): ", meaning
       ),
       runner,
+      if (pieces) {
+        paste(
+          "No column is clearly MNAR, but on data this large missr can't",
+          "rule MNAR out (see what missr assumed)."
+        )
+      },
       paste(
         "This guess comes from a model trained on thousands of datasets",
         "where the cause was known. It is not proof."
@@ -155,7 +166,14 @@ plain_per_column <- function(cols) {
       fmt_pct(max(cols$MCAR[rest])), ")"
     )
   }
-  c("", "Per column:", vapply(odd, line, ""), rest_line)
+  more <- NULL
+  if (length(odd) > max_lines) {
+    more <- paste0(
+      "  ... and ", length(odd) - max_lines, " more columns (see `columns`)"
+    )
+    odd <- odd[seq_len(max_lines)]
+  }
+  c("", "Per column:", vapply(odd, line, ""), more, rest_line)
 }
 
 plain_note <- function(note) {
@@ -214,4 +232,11 @@ plain_advice <- function(state) {
       "the data were collected often settles it."
     )
   )
+}
+
+# Whether the best guess in `x` (from missr()) came from pieces of the data
+# (pieces.R), because the data are larger than the main model's range.
+from_pieces <- function(x) {
+  a <- x$assumptions
+  !is.null(a) && any(startsWith(a, "  - Best guess from pieces"))
 }

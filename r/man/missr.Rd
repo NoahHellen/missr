@@ -4,7 +4,14 @@
 \alias{missr}
 \title{Find how data went missing: MCAR, MAR or MNAR}
 \usage{
-missr(data, instrument = NULL, alpha = 0.01, model = FALSE, verbose = FALSE)
+missr(
+  data,
+  instrument = NULL,
+  alpha = 0.01,
+  model = FALSE,
+  verbose = FALSE,
+  labels = NULL
+)
 }
 \arguments{
 \item{data}{A data frame.}
@@ -24,6 +31,11 @@ when the formal tests can't settle the mechanism. Experimental. Default
 \item{verbose}{If \code{TRUE}, print the statistics, hypotheses and assumptions
 as well as the verdict. Only affects printing: the returned object always
 holds every number.}
+
+\item{labels}{Optional: what columns mean, as a named character vector,
+e.g. \code{c(wage = "Monthly wage", hours = "Hours worked per week")}. Used
+only for the likely story. Labels stored in the data (attribute
+\code{"label"}) are used when this is not given.}
 }
 \value{
 An object of class \code{missr_result}, a list with:
@@ -48,6 +60,12 @@ and MNAR.}
 \item{mcar}{The full \code{\link[=mcar]{mcar()}} result.}
 \item{mar}{The full \code{\link[=mar]{mar()}} result.}
 \item{alpha, instrument, model, verbose}{The arguments used.}
+\item{assumptions}{What missr assumed about the data before testing (see
+"Before testing" in \code{\link[=mar]{mar()}}), as lines of text, printed with the result.
+Empty for most data.}
+\item{story}{A likely story behind the gaps, as lines of text, printed
+with the result (see "A likely story"). Empty when missr names no
+mechanism.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
@@ -135,7 +153,44 @@ can't be predicted from the others (then self-masking leaves no trace;
 Berrett & Samworth 2023), when values go missing at both extremes or in
 the middle, and when data are missing by design along the column's best
 predictor (e.g. everyone under some age), which looks like MNAR. Columns
-with gaps that are factors with more than two levels are not classified.
+with gaps that are unordered factors with more than two levels are not
+classified. Questions not asked (see "Before testing" in \code{\link[=mar]{mar()}}) are
+classified on the rows where they were asked.
+
+The model was trained on data with 150 to 2,000 rows, up to about 10
+fully recorded covariates and 1 to 3 columns with gaps. Far beyond that
+(more than 5,000 rows, 20 fully recorded covariates or 6 columns with
+gaps) its guesses can't be trusted. Such data, if they have at least
+2,000 rows, are guessed from pieces instead: for each column with gaps,
+5 random pieces of about 2,000 rows, each with the 3 fully recorded
+columns most linked to its gaps, 6 others at random and 2 other columns
+with gaps, go to a second model trained on such pieces of made-up
+questionnaires, and its answers are averaged (averaging over random sets
+of columns, as the PKLM test of Spohn et al. 2025 does). A column is
+called MNAR only when its averaged probability is at least 80\%: on test
+questionnaires, 98\% of columns called MNAR this way were MNAR, but only
+about 1 in 7 MNAR columns was found. So from pieces, MAR or MCAR means
+"no column is clearly MNAR", and is always worded "leaning towards".
+Smaller data beyond the range get no best guess. Either way missr says
+what it did under "What missr assumed about your data".
+
+\strong{A likely story.} Whenever missr names a mechanism, it also tells a
+likely story behind the gaps in everyday words, clearly marked as a
+guess. For MAR: which recorded column the gaps follow most, in which
+group they are more common (e.g. "people with higher hours worked",
+with the share missing in and outside it), other columns the gaps
+follow, and a plausible reason. For MNAR: whether high or low values
+seem to be going missing and why that might be, and, if the gaps also
+follow a recorded column, the MAR story that would explain them instead.
+For MCAR: the kinds of chance events that look like it. Reasons are
+picked from common topics recognised in a column's name or label (age,
+sex, education, income, work, migration or language, health, region),
+otherwise a general one. missr can't know why values went missing:
+check whether the story fits how the data were collected. Labels are
+read from the data (attribute \code{"label"}, and value labels in
+\code{"labels"}, as set when haven reads SPSS or Stata files) or given in
+\code{labels}. When the columns a story names have no labels, it ends with a
+tip showing how to add them, with those columns filled in.
 
 See \code{\link[=mar]{mar()}} for what an instrument is and how the tests work, and
 \code{\link[=mcar]{mcar()}} for Little's test.
@@ -167,6 +222,13 @@ Proceedings of AISTATS. 2014;33:643-50.
 Berrett TB, Samworth RJ. Optimal nonparametric testing of Missing
 Completely At Random and its connections to compatibility. Annals of
 Statistics. 2023;51(5):2170-93. \doi{10.1214/23-AOS2326}
+
+Spohn M-L, Naef J, Michel L, Meinshausen N. PKLM: A flexible MCAR test
+using classification. Psychometrika. 2025;90:280-303. arXiv:2109.10150.
+
+Collins LM, Schafer JL, Kam C-M. A comparison of inclusive and
+restrictive strategies in modern missing data procedures. Psychological
+Methods. 2001;6:330-51.
 }
 \seealso{
 \code{\link[=mcar]{mcar()}} and \code{\link[=mar]{mar()}} for the individual tests.

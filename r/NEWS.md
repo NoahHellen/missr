@@ -1,3 +1,108 @@
+# missr 2.4.0
+
+missr now handles questionnaire-style data, where many columns could not be
+tested before. Before testing, it looks for structure in the gaps that would
+stop the tests running, accounts for it, and says what it assumed under
+"What missr assumed about your data" in every print-out (also returned as
+`assumptions`):
+
+* **Questions not asked.** A column missing in every row where a fully
+  recorded column has certain values (an "If yes: ..." question) is read as
+  a question not asked there, not as missing answers. It is tested only on
+  the rows where it was asked. The rules found are returned as `skips` by
+  `mar()`. A column whose every gap is a question not asked is reported as
+  "Not asked" and doesn't count towards the verdict. `mcar()` leaves such
+  columns out of Little's test (returned as `left_out`).
+* **Ordered categories** with gaps (ordered factors, or factors whose levels
+  are all numbers) are tested as numbers.
+* **Other categories** with gaps (3 to 20 levels) are tested one category
+  at a time as yes/no columns, instead of being "Not testable".
+* **Fewer columns compared.** When the fully recorded columns together
+  separate a column's missing and recorded rows (usually because it has too
+  few gaps for that many columns), the score test uses only the columns
+  most linked to its gaps that don't separate them, one per 10 gaps.
+
+`missr(model = TRUE)` no longer runs its learned model on data far beyond
+what it was trained on (more than 5,000 rows, 20 fully recorded covariates
+or 6 columns with gaps). On made-up questionnaires of that size it said MAR
+for every column, whether the gaps were MAR, MCAR or MNAR. Instead, data
+that large with at least 2,000 rows are guessed **from pieces**: for each
+column with gaps, 5 random pieces of about 2,000 rows, each with the 3
+fully recorded columns most linked to its gaps, 6 others at random and 2
+other columns with gaps, go to a second model trained on 7,711 such pieces
+of 800 made-up questionnaires, and its answers are averaged. Averaging over
+random sets of columns follows the PKLM test (Spohn et al. 2025); always
+keeping the columns most linked to the gaps follows Collins, Schafer & Kam
+(2001), who show that leaving out a cause of the gaps can make MAR look
+like MNAR. Tested column by column on 200 other made-up questionnaires
+and a real questionnaire (the open Big Five data, about 19,700
+respondents) with gaps added under known mechanisms (1,419 columns):
+
+* A column is called MNAR only when its averaged probability is at least
+  80%. Then 66 of 67 columns called MNAR were MNAR, but only about 1 in 7
+  MNAR columns was found; the rest came out as MAR or MCAR. With a lower
+  bar, questionnaires of 100 columns would usually have some column wrongly
+  called MNAR. So from pieces, MAR or MCAR means "no column is clearly
+  MNAR": it is always worded "Leaning towards", and says MNAR can't be ruled
+  out.
+* Columns called MAR were MAR 63% of the time and columns called MCAR were
+  MCAR 64% of the time; 82% of MAR columns and 99% of MCAR columns were
+  named right.
+
+Smaller data beyond the range (fewer than 2,000 rows) get no best guess, as
+before, with the reason. Both are explained under "What missr assumed about
+your data". The scripts are in `data-raw/mechanism_model/`
+(`questionnaires.R`, `build_large.R`, `evaluate_large.R`).
+
+**A likely story.** Whenever `missr()` names a mechanism, it now also
+tells a likely story behind the gaps in everyday words, marked as a guess
+(returned as `story`). For MAR it says which recorded column the gaps follow
+most and in which group they are more common, with the share missing, and
+gives a plausible reason; for example, on data where wages go missing more
+for people who work long hours: "they are more common among people with
+higher hours worked per week (about 5% missing, against 1%) ... they may
+have less time, and rush or stop part way through". For MNAR it says
+whether high or low values seem to go missing and why that might be, and,
+when the gaps also follow a recorded column, gives the MAR story that would
+explain them instead. Reasons are picked from common topics recognised in
+a column's name or label (age, sex, education, income, work, migration or
+language, health, region). Labels come from the data (as haven reads them
+from SPSS or Stata files) or the new `labels` argument. missr can't know
+why values went missing, so the story asks the user to check it against
+how the data were collected. When the columns a story names have no labels,
+it ends with a tip saying the story would be clearer with them, and shows
+the call to make with those columns filled in, e.g.
+`missr(data, model = TRUE, labels = c(q1 = "...", q7 = "..."))`, or
+suggests reading SPSS or Stata files with haven to keep their labels. This
+adds the story to print-outs that name a mechanism; no test result or best
+guess changes.
+
+Long print-outs are shorter: lists of more than 9 columns end with "and 12
+more columns", and per-column lines stop after 10 (everything is still in
+the result). The learned model cross checks each column against at most 10
+other columns with gaps, which made `missr(model = TRUE)` on a made-up
+5,000-row questionnaire about 2.5 times faster (121 against 319 seconds).
+
+Apart from the best guess for very large data, each step only
+changes columns that missr 2.3.1 could not test, so every other result
+2.3.1 gave stays the same. On the bundled and benchmark datasets,
+with and without instruments (125 runs), all results are unchanged, and
+print-outs only gain the likely story, except in one benchmark,
+`mar_Boston_16`: 2.3.1 could not test
+its column `medv` (the fully recorded columns separate its 95 gaps), and
+2.4.0 tests it against the 9 columns most linked to its gaps (no evidence
+of MNAR; the verdict is unchanged).
+
+On a large made-up questionnaire with skip logic, Likert scales and
+category questions (about 100 columns with gaps), 2.3.1 could test about 1
+column in 10; 2.4.0 tests all but those with fewer than 5 gaps. Its answer
+is "Not MCAR, but can't tell whether it is MAR or MNAR", with no sign of
+MNAR, which is right for those data: without an instrument, the data alone
+can't settle MAR against MNAR. Testing all those columns takes time:
+`mar()` took about twice as long as 2.3.1 (7.5 against 4 minutes). With
+`model = TRUE`, the best guess from pieces is "Leaning towards MAR", with no
+column called MNAR, which is right.
+
 # missr 2.3.1
 
 `missr()` now prints in plain words, for readers new to missing data. The
