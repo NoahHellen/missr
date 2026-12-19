@@ -28,6 +28,8 @@ from ._format import (
     NOTE_BENDS,
     NOTE_DISAGREE,
     NOTE_LOW_POWER,
+    NOTE_NOT_ASKED,
+    NOTE_SEPARATES,
     NOTE_UNCONFIRMED,
 )
 from ._checks import (
@@ -99,6 +101,14 @@ class MarResult:
     candidates : pandas.DataFrame
         Suggested instruments that were not used: ``variable``, ``candidate``,
         ``correlation``.
+    skips : pandas.DataFrame
+        One row per column with questions not asked (see "Before testing"):
+        ``variable``, ``asked_when`` (the rule), ``not_asked`` (rows where it
+        was not asked) and ``missing_answers`` (gaps where it was asked).
+        Empty for most data.
+    assumptions : list of str
+        What missr assumed about the data before testing, as lines of text,
+        printed with the result. Empty for most data.
     alpha, instrument, verbose
         The arguments used.
     """
@@ -112,11 +122,20 @@ class MarResult:
     alpha: float
     instrument: dict = field(default_factory=dict)
     verbose: bool = False
+    skips: pd.DataFrame = field(default_factory=pd.DataFrame)
+    assumptions: list = field(default_factory=list)
 
     def summary(self, verbose: bool | None = None) -> str:
         """The printed report. `verbose` defaults to the value used in the call."""
+        from ._gaps import assumptions_block
+
         verbose = self.verbose if verbose is None else verbose
-        lines = [*fmt.wrap(self.verdict), *fmt.next_steps(self, "mar"), ""]
+        lines = [
+            *fmt.wrap(self.verdict),
+            *fmt.next_steps(self, "mar"),
+            *assumptions_block(self.assumptions),
+            "",
+        ]
         lines += fmt.mar_details(self) if verbose else [fmt.VERBOSE_HINT]
         return "\n".join(lines)
 
@@ -213,9 +232,7 @@ def score_test(y: np.ndarray, X: np.ndarray, Xm: np.ndarray | None = None) -> di
         or separated
         or not np.all(np.isfinite(coef[~np.isnan(coef)]))
     ):
-        return untestable(
-            "the fully recorded columns separate missing from recorded rows (almost) perfectly"
-        )
+        return untestable(NOTE_SEPARATES)
 
     theta, _ = lsfit(Xm[obs], y[obs])
     theta = np.where(np.isnan(theta), 0.0, theta)
@@ -388,7 +405,9 @@ def link_test(missing: np.ndarray, prep: Prepared, cols: list) -> float:
 # Candidate instruments ----------------------------------------------------------
 
 
-def find_candidates(prep: Prepared, instrument: dict, threshold: float = 0.3) -> pd.DataFrame:
+def find_candidates(
+    prep: Prepared, instrument: dict, threshold: float = 0.3, gappy: list | None = None
+) -> pd.DataFrame:
     """Fully recorded numeric columns correlated with a gappy column.
 
     Suggestions only, never used automatically: whether a column affects
@@ -396,7 +415,7 @@ def find_candidates(prep: Prepared, instrument: dict, threshold: float = 0.3) ->
     """
     rows = []
     numeric_complete = [c for c in prep.complete if prep.kinds[c] == "numeric"]
-    for g in prep.gappy:
+    for g in prep.gappy if gappy is None else gappy:
         if g in instrument or prep.kinds[g] != "numeric" or not numeric_complete:
             continue
         y = prep.values[g]
@@ -420,50 +439,92 @@ def _missing_mask(values) -> np.ndarray:
 
 
 @quiet_fp
-def run_mar_tests(data, instrument=None, alpha: float = 0.01) -> dict:
+def run_mar_tests(data, instrument=None, alpha: float = 0.01, gaps=None) -> dict:
+    from ._gaps import assumption_lines, category_test, few_gaps_test, find_skips
+
     df = check_input(data)
     check_alpha(alpha)
     prep = prepare_data(df)
     instrument = check_instrument(instrument, prep)
+    # Questions not asked (see _gaps.py): each such column is tested only on
+    # the rows where it was asked.
+    if gaps is None:
+        gaps = find_skips(prep)
 
     # Outcome mean model: flexible (splines), so curves are not mistaken for
     # MNAR. Missingness model: linear logistic, as in Wang, Lu & Liu (2023).
-    X_mean = build_design(prep, prep.complete, spline_df=3)
+    X_mean_all = build_design(prep, prep.complete, spline_df=3)
     rows = []
     bend_p = []  # goodness-of-fit p-value per test row (NaN if none)
-    link_p = []
+    link_p = dict.fromkeys(prep.gappy, math.nan)
+    categories = []  # tested one category at a time
+    reduced = {}  # tested against fewer fully recorded columns
+    not_asked = []  # every gap a question not asked
     for g in prep.gappy:
-        y = None
+        asked = gaps.asked.get(g)
+        pg = prep.subset(asked)
+        X_mean = X_mean_all if asked is None else build_design(pg, prep.complete, spline_df=3)
+        y = ycat = None
         if prep.kinds[g] == "numeric":
-            y = prep.values[g]
+            y = pg.values[g]
         elif prep.kinds[g] == "categorical":
-            cat = prep.values[g].remove_unused_categories()
+            cat = pg.values[g].remove_unused_categories()
             if len(cat.categories) == 2:
                 y = np.where(cat.codes < 0, np.nan, cat.codes.astype(float))
+            else:
+                ycat = cat
+        miss = _missing_mask(pg.values[g])
         w_name = instrument.get(g)
         # An instrument is assumed not to affect missingness, so it is left
         # out of the missingness model. This exclusion gives the tests power.
         others = [c for c in prep.complete if c != w_name]
 
-        link_p.append(link_test(_missing_mask(prep.values[g]), prep, prep.complete))
-        if y is None:
+        if not miss.any():
+            not_asked.append(g)
+            bend_p.append(math.nan)
+            rows.append(
+                {"variable": g, "test": "score", "instrument": w_name,
+                 **untestable(NOTE_NOT_ASKED), "power": math.nan}
+            )  # fmt: skip
+            continue
+
+        link_p[g] = link_test(miss, pg, prep.complete)
+        if y is None and ycat is None:
             res = untestable("the score test needs a numeric column")
+            X_prop = None
         else:
-            X_prop = build_design(prep, others, spline_df=0)
-            res = score_test(y, X_prop, X_mean)
+            if ycat is not None:
+                test = lambda yy, X, Xm: category_test(yy, X, Xm, score_test)  # noqa: E731
+                yy = ycat
+            else:
+                test, yy = score_test, y
+            X_prop = build_design(pg, others, spline_df=0)
+            res = test(yy, X_prop, X_mean)
+            if res["note"] == NOTE_SEPARATES:
+                few = few_gaps_test(yy, (~miss).astype(float), pg, others, X_mean, test)
+                if few is not None:
+                    res, cols = few
+                    X_prop = build_design(pg, cols, spline_df=0)
+                    reduced[g] = cols
+            if ycat is not None and not math.isnan(res["p_value"]):
+                categories.append(g)
         rows.append({"variable": g, "test": "score", "instrument": w_name, **res, "power": math.nan})
-        bend_p.append(
-            math.nan
-            if math.isnan(res["p_value"])
-            else logistic_gof(y, X_prop, build_design(prep, others, spline_df=3))
-        )
+        if math.isnan(res["p_value"]):
+            bend_p.append(math.nan)
+        else:
+            cov_cols = reduced.get(g, others)
+            bend_p.append(
+                logistic_gof(
+                    np.where(miss, np.nan, 1.0), X_prop, build_design(pg, cov_cols, spline_df=3)
+                )
+            )
 
         if w_name is not None:
             if y is None:
                 res = untestable("the instrument test needs a numeric column")
             else:
-                X_other = build_design(prep, others, spline_df=3)
-                res = instrument_test(y, X_other, prep.values[w_name], alpha)
+                X_other = build_design(pg, others, spline_df=3)
+                res = instrument_test(y, X_other, pg.values[w_name], alpha)
             res.pop("strength", None)
             rows.append(
                 {"variable": g, "test": "instrument", "instrument": w_name, "power": math.nan, **res}
@@ -514,15 +575,19 @@ def run_mar_tests(data, instrument=None, alpha: float = 0.01) -> dict:
     ambiguous = (bends & ~np.isin(var, ruled_out_cols)) | disagree | unconfirmed
 
     tests["conclusion"] = np.where(
-        np.isnan(p_adj),
-        "Not testable",
+        np.isin(var, not_asked),
+        "Not asked",
         np.where(
-            open_score,
-            "MNAR or MAR",
+            np.isnan(p_adj),
+            "Not testable",
             np.where(
-                reject,
-                "Evidence of MNAR",
-                np.where(rules_out, "MNAR ruled out", "No evidence of MNAR"),
+                open_score,
+                "MNAR or MAR",
+                np.where(
+                    reject,
+                    "Evidence of MNAR",
+                    np.where(rules_out, "MNAR ruled out", "No evidence of MNAR"),
+                ),
             ),
         ),
     )
@@ -549,7 +614,7 @@ def run_mar_tests(data, instrument=None, alpha: float = 0.01) -> dict:
     driven_by = list(dict.fromkeys(var[clear if clear.any() else ambiguous]))
     if clear.any():
         result = "evidence_of_mnar"
-    elif all(g in ruled_out_cols for g in prep.gappy):
+    elif all(g in ruled_out_cols for g in prep.gappy if g not in not_asked):
         result = "mnar_ruled_out"
     elif driven_by:
         result = "mnar_or_mar"
@@ -558,7 +623,7 @@ def run_mar_tests(data, instrument=None, alpha: float = 0.01) -> dict:
     else:
         result = "no_evidence_of_mnar"
 
-    link_arr = np.array(link_p, dtype=float)
+    link_arr = np.array([link_p[g] for g in prep.gappy], dtype=float)
     link_adj = np.full(len(link_arr), np.nan)
     link_ok = ~np.isnan(link_arr)
     link_adj[link_ok] = holm(link_arr[link_ok])
@@ -572,9 +637,13 @@ def run_mar_tests(data, instrument=None, alpha: float = 0.01) -> dict:
         "driven_by": driven_by,
         "tests": tests,
         "link": link,
-        "candidates": find_candidates(prep, instrument),
+        "candidates": find_candidates(prep, instrument, gappy=[g for g in prep.gappy if g not in not_asked]),
         "alpha": alpha,
         "instrument": instrument,
+        "skips": gaps.skips,
+        "assumptions": assumption_lines(
+            skips=gaps.skips, recoded=prep.recoded, categories=categories, reduced=reduced
+        ),
     }
 
 
@@ -648,8 +717,36 @@ _MAR_DOC = """Test whether missing data are missing at random (MAR) or not (MNAR
     the share missing, and how much the instrument explains about the column
     beyond the other columns.
 
-    Categorical columns with gaps and more than two levels cannot be
-    score-tested and are reported as "Not testable".
+    **Before testing.** Some data have structure in their gaps that would
+    stop the tests running. missr accounts for it and lists what it assumed
+    under "What missr assumed about your data" in the print-out (and in
+    ``assumptions``). Each step only changes columns that could not be tested
+    otherwise, so data without such structure give the same results as
+    missr 2.3.1.
+
+    * *Questions not asked.* When a column with gaps is missing in every row
+      where a fully recorded column has certain values (at least 20 rows),
+      and the fully recorded columns separate its missing and recorded rows,
+      missr reads those gaps as questions not asked, as when a questionnaire
+      skips questions that don't apply ("If yes: ..."). They are not missing
+      answers, so the column is tested only on the rows where it was asked
+      (up to three such rules per column, see ``skips``). A column whose
+      every gap is a question not asked is reported as "Not asked" and
+      doesn't count towards the verdict.
+    * *Ordered categories.* A column with gaps that is an ordered
+      categorical, or has 3 or more categories that are all numbers, is
+      tested as numbers: 1, 2, 3, ... in the order of its categories, or the
+      numbers themselves.
+    * *Other categories.* A column with gaps with 3 to 20 unordered
+      categories is tested one category at a time as a yes/no column. Its
+      p-value is the smallest one times the number of categories
+      (Bonferroni).
+    * *Fewer columns compared.* When the fully recorded columns together
+      separate a column's missing and recorded rows, usually because it has
+      too few gaps for that many columns, the score test uses only the
+      columns most linked to its gaps that don't separate them: one per 10
+      gaps, at least one. If a column left out drives the gaps, the score
+      test can mistake that for MNAR.
 
     Parameters
     ----------

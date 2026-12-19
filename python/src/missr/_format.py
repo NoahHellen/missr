@@ -28,6 +28,36 @@ def backtick(items) -> str:
     return ", ".join(items[:-1]) + " and " + items[-1]
 
 
+# Longest list of columns printed in full in a sentence, and most per-column
+# reasons or lines shown; beyond that, "... and 12 more columns". Data with a
+# handful of columns with gaps are never shortened.
+MAX_LISTED = 8
+MAX_REASONS = 3
+MAX_LINES = 10
+
+
+def backtick_some(x: list, n: int = 3) -> str:
+    """Up to n columns in backticks, then "and k more columns"."""
+    x = list(x)
+    if len(x) > n + 1:
+        return ", ".join(f"`{v}`" for v in x[:n]) + f" and {len(x) - n} more columns"
+    return backtick(x)
+
+
+def and_list(x: list) -> str:
+    x = list(x)
+    if len(x) <= 1:
+        return "".join(x)
+    return ", ".join(x[:-1]) + " and " + x[-1]
+
+
+def or_list(x: list) -> str:
+    x = list(x)
+    if len(x) <= 1:
+        return "".join(x)
+    return ", ".join(x[:-1]) + " or " + x[-1]
+
+
 def is_missing(x) -> bool:
     return x is None or (isinstance(x, float) and math.isnan(x))
 
@@ -85,6 +115,10 @@ ENOUGH_POWER = 0.8
 # them back to say why (see mnar_or_mar_reasons()).
 NOTE_BENDS = "whether values are missing bends with the fully recorded columns"
 NOTE_LOW_POWER = "too little data or too weak an instrument to rule out MNAR"
+NOTE_SEPARATES = (
+    "the fully recorded columns separate missing from recorded rows (almost) perfectly"
+)
+NOTE_NOT_ASKED = "every gap is a question not asked, so no answers are missing"
 NOTE_DISAGREE = "the instrument test ruled out MNAR, so the two tests disagree"
 NOTE_UNCONFIRMED = (
     "the score test alone often raises false alarms; an instrument test can confirm it"
@@ -250,7 +284,8 @@ def next_steps(res, fn: str = "mar", untested: bool = True) -> list[str]:
         cand = cand.drop_duplicates("variable")
         no_cand = [v for v in needs_instrument if v not in set(cand["variable"])]
         out += wrap(
-            f"- An instrument for {backtick(needs_instrument)}. {INSTRUMENT_EXPLAINER}",
+            f"- An instrument for {backtick_some(needs_instrument, MAX_LISTED)}. "
+            f"{INSTRUMENT_EXPLAINER}",
             exdent="  ",
         )
         if len(cand) > 0:
@@ -262,14 +297,19 @@ def next_steps(res, fn: str = "mar", untested: bool = True) -> list[str]:
                 exdent="  ",
             )
         if no_cand:
+            if len(no_cand) == len(needs_instrument) and len(no_cand) > MAX_LISTED:
+                which = "any of them"
+            else:
+                which = backtick_some(no_cand, MAX_LISTED)
             out += wrap(
-                f"No candidate in your data for {backtick(no_cand)}: consider adding one.",
+                f"No candidate in your data for {which}: consider adding one.",
                 indent="  ",
                 exdent="  ",
             )
     if weak:
         out += wrap(
-            f"- More rows, or an instrument more closely linked to {backtick(weak)}. "
+            f"- More rows, or an instrument more closely linked to "
+            f"{backtick_some(weak, MAX_LISTED)}. "
             "The instrument test found no sign of MNAR, but had too little data to "
             "rule it out.",
             exdent="  ",
@@ -280,11 +320,14 @@ def next_steps(res, fn: str = "mar", untested: bool = True) -> list[str]:
         return out
     if untested:
         out += ["", "Can't be tested for MNAR:"]
-        seen = set()
+        seen = []
         for v, c, note in zip(tests["variable"], tests["conclusion"], tests["note"]):
-            if v in untested and c == "Not testable" and v not in seen:
-                seen.add(v)
-                out += wrap(f"`{v}`: {note}", indent="  ", exdent="    ")
+            if v in untested and c == "Not testable" and v not in [s for s, _ in seen]:
+                seen.append((v, note))
+        for v, note in seen[:MAX_LINES]:
+            out += wrap(f"`{v}`: {note}", indent="  ", exdent="    ")
+        if len(seen) > MAX_LINES:
+            out.append(f"  ... and {len(seen) - MAX_LINES} more (see `tests`)")
     return out
 
 

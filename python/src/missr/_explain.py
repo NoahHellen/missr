@@ -7,6 +7,7 @@ explain.R; ``summary(verbose=True)`` shows the tests and numbers instead.
 from __future__ import annotations
 
 from . import _format as fmt
+from ._gaps import assumptions_block
 
 GLOSSARY = [
     "Values can go missing in three ways:",
@@ -24,6 +25,8 @@ GLOSSARY = [
 def plain_lines(res, state: str) -> list[str]:
     lines = [*GLOSSARY, "", *fmt.wrap(plain_answer(state, res))]
     lines += plain_guess(res)
+    lines += list(res.story)
+    lines += assumptions_block(res.assumptions)
     lines += ["", "What missr found:", ""]
     lines += res.findings if res.findings else ["Nothing to describe."]
     lines += ["", "What this means for you:", *fmt.wrap(plain_advice(state), indent="  ", exdent="  ")]
@@ -75,7 +78,11 @@ def plain_guess(res) -> list[str]:
     if res.confident or res.mechanism is None or len(res.columns) == 0:
         return []
     prob = res.probability
-    lead = "most likely" if prob >= 0.8 else "probably" if prob >= 0.6 else "leaning towards"
+    pieces = from_pieces(res) and res.mechanism != "MNAR"
+    if pieces:
+        lead = "leaning towards"
+    else:
+        lead = "most likely" if prob >= 0.8 else "probably" if prob >= 0.6 else "leaning towards"
     cols = res.columns
     mech = res.mechanism
     deciding = list(cols["variable"][cols["likely"] == mech])
@@ -83,12 +90,12 @@ def plain_guess(res) -> list[str]:
         meaning = "the gaps look like pure chance."
     elif mech == "MAR":
         meaning = (
-            f"the gaps in {fmt.backtick(deciding)} seem to depend on other columns "
+            f"the gaps in {fmt.backtick_some(deciding, fmt.MAX_LISTED)} seem to depend on other columns "
             "you recorded."
         )
     else:
         meaning = (
-            f"whether a value of {fmt.backtick(deciding)} is missing seems to depend "
+            f"whether a value of {fmt.backtick_some(deciding, fmt.MAX_LISTED)} is missing seems to depend "
             "on the value itself."
         )
     parts = [f"Best guess: {lead} {mech} ({fmt.fmt_pct(prob)[0]} likely): {meaning}"]
@@ -98,6 +105,11 @@ def plain_guess(res) -> list[str]:
         vals = [float(row[m]) for m in others]
         j = max(range(len(vals)), key=lambda k: vals[k])
         parts.append(f"{others[j]} is also possible ({fmt.fmt_pct(vals[j])[0]}).")
+    if pieces:
+        parts.append(
+            "No column is clearly MNAR, but on data this large missr can't rule MNAR "
+            "out (see what missr assumed)."
+        )
     parts.append(
         "This guess comes from a model trained on thousands of datasets where the "
         "cause was known. It is not proof."
@@ -124,7 +136,11 @@ def plain_per_column(cols) -> list[str]:
         return ["", "Per column:", *(line(i) for i in range(len(cols)))]
     odd = [i for i in range(len(cols)) if cols["likely"].iloc[i] != "MCAR"]
     rest = [i for i in range(len(cols)) if cols["likely"].iloc[i] == "MCAR"]
-    out = ["", "Per column:", *(line(i) for i in odd)]
+    more = []
+    if len(odd) > fmt.MAX_LINES:
+        more = [f"  ... and {len(odd) - fmt.MAX_LINES} more columns (see `columns`)"]
+        odd = odd[: fmt.MAX_LINES]
+    out = ["", "Per column:", *(line(i) for i in odd), *more]
     if rest:
         mcar = [float(cols["MCAR"].iloc[i]) for i in rest]
         out.append(
@@ -165,3 +181,10 @@ def plain_advice(state: str) -> str:
         "Think about why values could be missing in your study: knowing how the data "
         "were collected often settles it."
     )
+
+
+def from_pieces(res) -> bool:
+    """Whether the best guess in `res` (from missr()) came from pieces of the
+    data (_pieces.py), because the data are larger than the main model's
+    range."""
+    return any(a.startswith("  - Best guess from pieces") for a in (res.assumptions or []))

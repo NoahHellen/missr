@@ -10,12 +10,14 @@ import numpy as np
 import pandas as pd
 
 from . import _format as fmt
+from ._checks import check_alpha, check_input, check_model, check_verbose
 from ._explain import plain_lines
 from ._findings import findings_lines
-from ._checks import check_alpha, check_input, check_model, check_verbose
+from ._gaps import assumptions_block, inspect_gaps
 from ._likely import empty_columns, likely_mechanism, likely_verdict, step_summary_model
-from ._mar import MarResult, mar
-from ._mcar import McarResult, mcar
+from ._mar import MarResult, run_mar_tests
+from ._mcar import McarResult, mcar_test
+from ._story import check_labels, story_lines
 
 
 @dataclass(repr=False)
@@ -55,6 +57,13 @@ class MissrResult:
         The full :func:`mar` result.
     alpha, instrument, model, verbose
         The arguments used.
+    assumptions : list of str
+        What missr assumed about the data before testing (see "Before
+        testing" in :func:`mar`), as lines of text, printed with the result.
+        Empty for most data.
+    story : list of str
+        A likely story behind the gaps, as lines of text, printed with the
+        result (see "A likely story"). Empty when missr names no mechanism.
     """
 
     verdict: str
@@ -70,6 +79,8 @@ class MissrResult:
     instrument: dict = field(default_factory=dict)
     model: bool = False
     verbose: bool = False
+    assumptions: list = field(default_factory=list)
+    story: list = field(default_factory=list)
 
     def summary(self, verbose: bool | None = None) -> str:
         """The printed report. `verbose` defaults to the value used in the call.
@@ -91,6 +102,7 @@ class MissrResult:
         width = max(len(s) for s in labels)
         lines = [
             *fmt.wrap(self.verdict),
+            *self.story,
             "",
             f"  {labels[0].ljust(width)} {_step_summary_mcar(self.mcar)}",
             f"  {labels[1].ljust(width)} {_step_summary_link(self.mar)}",
@@ -100,6 +112,7 @@ class MissrResult:
             label = labels[3] if i == 0 else ""
             lines.append(f"  {label.ljust(width)} {line}")
         lines += self.next_steps
+        lines += assumptions_block(self.assumptions)
         if not self.model and not self.confident:
             lines += ["", MODEL_HINT]
         lines += ["", "-- MCAR: Little's test " + "-" * 52]
@@ -237,6 +250,7 @@ def missr(
     alpha: float = 0.01,
     model: bool = False,
     verbose: bool = False,
+    labels: dict | None = None,
 ) -> MissrResult:
     """Find how data went missing: MCAR, MAR or MNAR.
 
@@ -280,6 +294,40 @@ def missr(
     among its columns. See the R documentation of ``missr()`` for details and
     limits.
 
+    **Large data.** The model was trained on data with 150 to 2,000 rows, up
+    to about 10 fully recorded covariates and 1 to 3 columns with gaps. Far
+    beyond that (more than 5,000 rows, 20 fully recorded covariates or 6
+    columns with gaps) its guesses can't be trusted. Such data, if they have
+    at least 2,000 rows, are guessed from pieces instead: for each column
+    with gaps, 5 random pieces of about 2,000 rows, each with the 3 fully
+    recorded columns most linked to its gaps, 6 others at random and 2 other
+    columns with gaps, go to a second model trained on such pieces of
+    made-up questionnaires, and its answers are averaged (averaging over
+    random sets of columns, as the PKLM test of Spohn et al. 2025 does). A
+    column is called MNAR only when its averaged probability is at least
+    80%: on test questionnaires, 98% of columns called MNAR this way were
+    MNAR, but only about 1 in 7 MNAR columns was found. So from pieces, MAR
+    or MCAR means "no column is clearly MNAR", and is always worded "leaning
+    towards". Smaller data beyond the range get no best guess. Either way
+    missr says what it did under "What missr assumed about your data". The
+    pieces are drawn as in the R package, with R's random numbers and the
+    same seeds, so both give the same answer.
+
+    **A likely story.** Whenever missr names a mechanism, it also tells a
+    likely story behind the gaps in everyday words, clearly marked as a
+    guess. For MAR: which recorded column the gaps follow most, in which
+    group they are more common (e.g. "people with higher hours worked"),
+    other columns the gaps follow, and a plausible reason. For MNAR: whether
+    high or low values seem to be going missing and why that might be, and,
+    if the gaps also follow a recorded column, the MAR story that would
+    explain them instead. For MCAR: the kinds of chance events that look
+    like it. Reasons are picked from common topics recognised in a column's
+    name or label (age, sex, education, income, work, migration or language,
+    health, region), otherwise a general one. missr can't know why values
+    went missing: check whether the story fits how the data were collected.
+    When the columns a story names have no labels, it ends with a tip
+    showing how to add them.
+
     Parameters
     ----------
     data : pandas.DataFrame
@@ -294,6 +342,10 @@ def missr(
     verbose : bool
         If True, also print the statistics, hypotheses and assumptions of both
         tests. Only affects printing.
+    labels : dict, optional
+        What columns mean, e.g. ``{"wage": "Monthly wage", "hours": "Hours
+        worked per week"}``. Used only for the likely story. For SPSS or Stata
+        files read with pyreadstat, pass ``meta.column_names_to_labels``.
 
     Returns
     -------
@@ -313,20 +365,28 @@ def missr(
     >>> res.mechanism, res.confident
     ('MNAR', True)
     """
-    check_input(data)
+    df = check_input(data)
     check_alpha(alpha)
     check_model(model)
     check_verbose(verbose)
+    labels = check_labels(labels, df)
 
-    mar_res = mar(data, instrument=instrument, alpha=alpha)
-    mcar_res = mcar(data, alpha=alpha)
+    # Questions not asked (see _gaps.py), found once for all the tests.
+    gaps = inspect_gaps(df)
+    mar_res = MarResult(**run_mar_tests(df, instrument=instrument, alpha=alpha, gaps=gaps))
+    mcar_res = mcar_test(df, alpha=alpha, gaps=gaps, _stacklevel=3)
     mechanism, verdict, show_help, _ = combine_results(mcar_res, mar_res, alpha)
-    likely = likely_mechanism(check_input(data), mcar_res, mar_res, alpha) if model else None
+    likely = likely_mechanism(df, mcar_res, mar_res, alpha, asked=gaps.asked) if model else None
+    # Data too far beyond the model's training data get no guess, only the
+    # reason (an assumption line).
+    model_note = likely["assumptions"] if likely is not None else []
+    if likely is not None and likely.get("skipped"):
+        likely = None
     confident = mechanism is not None
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            findings = findings_lines(check_input(data), mcar_res, mar_res, alpha)
+            findings = findings_lines(df, mcar_res, mar_res, alpha, asked=gaps.asked)
     except Exception:  # noqa: BLE001 - mirrors R's tryCatch
         findings = []
     probability = math.nan
@@ -334,6 +394,31 @@ def missr(
         mechanism = likely["mechanism"]
         probability = likely["probability"]
         verdict = likely_verdict(likely)
+
+    # The columns the likely story is about.
+    if not confident and likely is not None:
+        if mechanism == "MCAR":
+            story_cols = list(likely["columns"]["variable"])
+        else:
+            story_cols = list(likely["driven_by"])
+    elif mechanism == "MNAR":
+        story_cols = list(mar_res.driven_by)
+    elif mechanism == "MAR":
+        lk = mar_res.link
+        followed = list(lk["variable"][lk["p_adjusted"].notna() & (lk["p_adjusted"] < alpha)])
+        story_cols = followed or list(dict.fromkeys(mar_res.tests["variable"]))
+    elif mechanism == "MCAR":
+        story_cols = ["all"]
+    else:
+        story_cols = []
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            story = story_lines(
+                df, mechanism, story_cols, asked=gaps.asked, labels=labels, confident=confident
+            )
+    except Exception:  # noqa: BLE001 - mirrors R's tryCatch
+        story = []
     return MissrResult(
         verdict=verdict,
         mechanism=mechanism,
@@ -348,4 +433,6 @@ def missr(
         instrument=mar_res.instrument,
         model=bool(model),
         verbose=bool(verbose),
+        assumptions=[*mar_res.assumptions, *mcar_res.assumptions, *model_note],
+        story=story,
     )

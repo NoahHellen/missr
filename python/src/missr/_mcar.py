@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 
 from . import _format as fmt
 from ._checks import check_alpha, check_input, check_verbose, is_logical
-from ._stats import em_norm, pchisq_upper, power_chisq, quiet_fp, r_solve, select_columns
+from ._stats import (
+    em_norm,
+    pchisq_upper,
+    power_chisq,
+    quiet_fp,
+    r_solve,
+    select_columns,
+)
 
 # Effect size Little's test must be able to detect before missr calls the
 # gaps random: rows with and without gaps differ by half a standard deviation
@@ -41,6 +48,13 @@ class McarResult:
         Number of distinct missing-data patterns.
     alpha, verbose
         The arguments used.
+    left_out : list
+        Columns left out of the test because some of their gaps are
+        questions not asked (see "Before testing" in :func:`mar`). Empty for
+        most data.
+    assumptions : list of str
+        What missr assumed about the data, as lines of text, printed with the
+        result. Empty for most data.
     """
 
     verdict: str
@@ -51,11 +65,15 @@ class McarResult:
     missing_patterns: int | None
     alpha: float
     verbose: bool = False
+    left_out: list = field(default_factory=list)
+    assumptions: list = field(default_factory=list)
 
     def summary(self, verbose: bool | None = None) -> str:
         """The printed report. `verbose` defaults to the value used in the call."""
+        from ._gaps import assumptions_block
+
         verbose = self.verbose if verbose is None else verbose
-        lines = [*fmt.wrap(self.verdict), ""]
+        lines = [*fmt.wrap(self.verdict), *assumptions_block(self.assumptions), ""]
         lines += fmt.mcar_details(self) if verbose else [fmt.VERBOSE_HINT]
         return "\n".join(lines)
 
@@ -199,12 +217,44 @@ def mcar(data, alpha: float = 0.01, verbose: bool = False) -> McarResult:
     df = check_input(data)
     check_alpha(alpha)
     check_verbose(verbose)
+    return mcar_test(df, alpha=alpha, verbose=verbose, _stacklevel=3)
+
+
+def mcar_test(df: pd.DataFrame, alpha: float = 0.01, verbose: bool = False, gaps=None,
+              _stacklevel: int = 2) -> McarResult:
+    """Little's test. `gaps` holds the questions not asked (see _gaps.py):
+    found from the data if None; False to skip that step (for one column at
+    a time, as in little_column())."""
+    from ._gaps import assumption_lines, inspect_gaps
+
+    if gaps is None:
+        gaps = inspect_gaps(df)
+    # A question not asked in some rows makes its gaps follow the column
+    # that decides whether it is asked, which Little's test would read as
+    # "not MCAR". Its rows can't be left out for one column only, so the
+    # column is left out of the test.
+    left_out = list(gaps.asked) if gaps else []
+    df = df[[c for c in df.columns if c not in left_out]]
+    if df.shape[1] == 0:
+        nan = float("nan")
+        return McarResult(
+            verdict=fmt.mcar_verdict(nan, nan, alpha),
+            statistic=nan,
+            degrees_freedom=None,
+            p_value=nan,
+            power=nan,
+            missing_patterns=None,
+            alpha=alpha,
+            verbose=bool(verbose),
+            left_out=left_out,
+            assumptions=assumption_lines(left_out=left_out),
+        )
     y, encoded = data_matrix(df)
     if encoded:
         warnings.warn(
             "Non-numeric columns encoded as integers - verify interpretable.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=_stacklevel,
         )
     # A column with only one recorded value has zero variance, which makes
     # Sigma singular. Its recorded mean cannot differ between patterns, so it
@@ -217,7 +267,7 @@ def mcar(data, alpha: float = 0.01, verbose: bool = False) -> McarResult:
         warnings.warn(
             "Left out of Little's test (only one recorded value): " + ", ".join(names) + ".",
             UserWarning,
-            stacklevel=2,
+            stacklevel=_stacklevel,
         )
         y = y[:, [not k for k in constant]]
         names_left = [c for c, k in zip(df.columns, constant) if not k]
@@ -233,7 +283,7 @@ def mcar(data, alpha: float = 0.01, verbose: bool = False) -> McarResult:
             + ", ".join(f"`{names_left[j]}`" for j in aliased)
             + ".",
             UserWarning,
-            stacklevel=2,
+            stacklevel=_stacklevel,
         )
         y = np.delete(y, aliased, axis=1)
     if y.shape[1] == 0 or not np.isnan(y).any():
@@ -247,6 +297,8 @@ def mcar(data, alpha: float = 0.01, verbose: bool = False) -> McarResult:
             missing_patterns=None,
             alpha=alpha,
             verbose=bool(verbose),
+            left_out=left_out,
+            assumptions=assumption_lines(left_out=left_out),
         )
     try:
         d2, dof, patterns = little_test(y)
@@ -262,6 +314,8 @@ def mcar(data, alpha: float = 0.01, verbose: bool = False) -> McarResult:
             missing_patterns=None,
             alpha=alpha,
             verbose=bool(verbose),
+            left_out=left_out,
+            assumptions=assumption_lines(left_out=left_out),
         )
     p_value = pchisq_upper(d2, dof)
     power = mcar_power(~np.isnan(y), dof, alpha)
@@ -274,4 +328,6 @@ def mcar(data, alpha: float = 0.01, verbose: bool = False) -> McarResult:
         missing_patterns=int(patterns),
         alpha=alpha,
         verbose=bool(verbose),
+        left_out=left_out,
+        assumptions=assumption_lines(left_out=left_out),
     )

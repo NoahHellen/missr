@@ -107,6 +107,38 @@ the time, and answers given at over 90% were right 92% of the time:
 It is experimental because it was checked on simulated gaps in real data,
 not yet on real gaps.
 
+With a best guess, or a confident answer, missr also tells a *likely
+story* behind the gaps in everyday words, marked as a guess: who skips
+(e.g. "people with higher hours worked") and a plausible reason. It reads
+better when missr knows what your columns mean, so tell it:
+
+```python
+missr(df, model=True, labels={"wage": "Monthly wage", "hours": "Hours worked per week"})
+```
+
+For SPSS or Stata files read with pyreadstat, pass
+`labels=meta.column_names_to_labels`.
+
+### Questionnaires and large data
+
+missr handles the structure of questionnaires before testing, and lists
+what it assumed under "What missr assumed about your data":
+
+- *Questions not asked*: a question that is always missing when another
+  answer rules it out ("If yes: ...") is tested only on the rows where it
+  was asked.
+- *Ordered answers* (an ordered categorical, or categories that are
+  numbers) are tested as numbers; other questions with 3 or more answers are
+  tested one answer at a time.
+- *Few gaps*: a column with too few gaps for every other column at once is
+  compared with the columns most linked to its gaps.
+
+Data far larger than the learned model was trained on (more than 5,000
+rows, 20 fully recorded columns or 6 columns with gaps) are guessed from
+random pieces of about 2,000 rows, averaged; a column is then called MNAR
+only when that is clear. The pieces are drawn with the same random numbers
+as the R package, so Python and R give the same answer.
+
 Add `verbose=True` (or call `res.summary(verbose=True)`) to see the
 statistics behind the verdict. You can also run the individual tests:
 

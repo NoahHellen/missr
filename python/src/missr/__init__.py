@@ -12,7 +12,7 @@ from ._datasets import list_datasets, load_benchmarks, load_dataset
 from ._mar import MarResult, mar, mnar
 from ._mcar import McarResult, mcar
 
-__version__ = "2.3.1"
+__version__ = "2.4.0"
 
 __all__ = [
     "MarResult",

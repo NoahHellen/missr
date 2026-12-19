@@ -26,18 +26,23 @@ MAX_DETAILED = 3
 MIN_SHIFT = 0.25
 
 
-def findings_lines(df, mcar_res, mar_res, alpha: float) -> list[str]:
-    prep = prepare_data(df)
-    gappy = list(prep.gappy)
+def findings_lines(df, mcar_res, mar_res, alpha: float, asked: dict | None = None) -> list[str]:
+    """`asked`: for columns with questions not asked (see _gaps.py), the rows
+    where they were asked; only those rows are looked at."""
+    asked = asked or {}
+    # The columns as they are (R's findings use the data, not the ordered
+    # categories turned into numbers).
+    prep = prepare_data(df, recode=False)
+    gappy = [g for g in prep.gappy if _missing(prep.subset(asked.get(g)), g).any()]
     if not gappy:
         return []
-    drivers = gap_drivers(prep, gappy, alpha)
-    pairs = missing_together(prep, gappy)
+    drivers = gap_drivers(prep, gappy, alpha, asked)
+    pairs = missing_together(prep, gappy, asked)
 
     items: list[dict] = []
     followed = [g for g in gappy if drivers[g] is not None]
     for g in followed[:MAX_DETAILED]:
-        items += driver_items(g, prep, drivers[g], mar_res)
+        items += driver_items(g, prep.subset(asked.get(g)), drivers[g], mar_res)
     if len(followed) > MAX_DETAILED:
         rest = followed[MAX_DETAILED:]
         items.append({"head": f"The gaps in {backtick_some(rest)} also follow other columns."})
@@ -46,7 +51,7 @@ def findings_lines(df, mcar_res, mar_res, alpha: float) -> list[str]:
     in_pairs = {g for g, _, _ in pairs} | {h for _, h, _ in pairs}
     even = [g for g in gappy if g not in followed and g not in in_pairs]
     if even:
-        items += even_items(even, prep, mcar_res, mar_res, alpha)
+        items += even_items(even, df, prep, mcar_res, mar_res, alpha, asked)
     return format_items(items)
 
 
@@ -66,22 +71,9 @@ def format_items(items: list[dict]) -> list[str]:
     return out
 
 
-def backtick_some(x: list, n: int = 3) -> str:
-    if len(x) > n + 1:
-        return ", ".join(f"`{v}`" for v in x[:n]) + f" and {len(x) - n} more columns"
-    return fmt.backtick(x)
-
-
-def and_list(x: list) -> str:
-    if len(x) <= 1:
-        return "".join(x)
-    return ", ".join(x[:-1]) + " and " + x[-1]
-
-
-def or_list(x: list) -> str:
-    if len(x) <= 1:
-        return "".join(x)
-    return ", ".join(x[:-1]) + " or " + x[-1]
+backtick_some = fmt.backtick_some
+and_list = fmt.and_list
+or_list = fmt.or_list
 
 
 def fmt_avg(x: float) -> str:
@@ -141,7 +133,7 @@ def in_group(labels: np.ndarray, level) -> np.ndarray:
 # Which column the gaps follow ------------------------------------------------
 
 
-def gap_drivers(prep, gappy: list, alpha: float) -> dict:
+def gap_drivers(prep, gappy: list, alpha: float, asked: dict | None = None) -> dict:
     """The column each column's gaps follow most closely, if any.
 
     Every column is compared with every other: categorical ones (their gaps
@@ -149,15 +141,17 @@ def gap_drivers(prep, gappy: list, alpha: float) -> dict:
     regression on the rows where they are recorded. Bonferroni-adjusted
     across all comparisons.
     """
+    asked = asked or {}
     res = {}
     for g in gappy:
-        miss = _missing(prep, g)
+        pg = prep.subset(asked.get(g))
+        miss = _missing(pg, g)
         tests = []
         for cn in prep.columns:
             if cn == g:
                 continue
             try:
-                r = driver_test(miss, prep, cn)
+                r = driver_test(miss, pg, cn)
             except Exception:  # noqa: BLE001 - mirrors R's tryCatch
                 r = None
             if r is not None and not math.isnan(r["p"]):
@@ -460,15 +454,19 @@ def num_direction(g, prep, col):
 # Columns missing together ----------------------------------------------------
 
 
-def missing_together(prep, gappy: list) -> list[tuple]:
+def missing_together(prep, gappy: list, asked: dict | None = None) -> list[tuple]:
     """Pairs (g, h, same) where g is missing wherever h is (same: and nowhere
     else). At most 3."""
+    asked = asked or {}
+    everywhere = np.ones(prep.n, dtype=bool)
     out = []
     for hh in gappy:
         for gg in gappy:
             if gg == hh:
                 continue
-            mh, mg = _missing(prep, hh), _missing(prep, gg)
+            # Only rows where both questions were asked.
+            rows = asked.get(hh, everywhere) & asked.get(gg, everywhere)
+            mh, mg = _missing(prep, hh)[rows], _missing(prep, gg)[rows]
             if mh.sum() < 5 or not mg[mh].all():
                 continue
             same = bool((mh == mg).all())
@@ -497,28 +495,37 @@ def together_item(g, h, same: bool) -> dict:
 # Columns whose gaps follow no other column ----------------------------------
 
 
-def even_items(even: list, prep, mcar_res, mar_res, alpha: float) -> list[dict]:
+def even_items(even: list, df, prep, mcar_res, mar_res, alpha: float, asked: dict | None = None) -> list[dict]:
     """Each is checked with Little's test on that column and the fully
     recorded numeric columns (the whole data's test when there are none)."""
+    asked = asked or {}
+    prep_tested = prepare_data(df)
     col_p = {}
     for v in even:
-        y = prep.values[v]
-        if prep.kinds[v] == "categorical":
+        pv = prep_tested.subset(asked.get(v))
+        y = pv.values[v]
+        if pv.kinds[v] == "categorical":
             # R's mcar() encodes a factor as its integer codes.
             codes = np.asarray(y.codes)
             y = np.where(codes < 0, np.nan, codes + 1.0)
         try:
-            p = little_column(y, prep)
+            p = little_column(y, pv)
         except Exception:  # noqa: BLE001 - mirrors R's tryCatch
             p = math.nan
         col_p[v] = mcar_res.p_value if math.isnan(p) else p
 
+    # One line per MNAR status. When the columns differ, each line says which
+    # columns it is about.
     def status(cols):
+        s = {v: mnar_status(v, mar_res, "MNAR") for v in cols}
+        u = list(dict.fromkeys(s.values()))
+        if len(u) <= 1:
+            return u
         out = []
-        for v in cols:
-            s = mnar_status(v, mar_res, "MNAR")
-            if s not in out:
-                out.append(s)
+        for x in u:
+            x = x[4:] if x.startswith("But ") else x
+            which = [v for v in cols if s[v] in (x, "But " + x)]
+            out.append(f"For {backtick_some(which)}: {x}")
         return out
 
     items = []
@@ -549,7 +556,7 @@ def even_items(even: list, prep, mcar_res, mar_res, alpha: float) -> list[dict]:
         compared = or_list([f"`{c}`" for c in others])
     else:
         compared = "any of the other columns"
-    fracs = [float(_missing(prep, v).mean()) for v in even]
+    fracs = [float(_missing(prep.subset(asked.get(v)), v).mean()) for v in even]
     lo, hi = fmt.fmt_pct(min(fracs))[0], fmt.fmt_pct(max(fracs))[0]
     if len(even) == 1:
         share = f"About {lo} of its values are missing"

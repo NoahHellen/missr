@@ -104,13 +104,13 @@ def test_no_fully_recorded_columns_is_not_testable():
     assert "no fully recorded columns" in str(res)
 
 
-def test_factor_with_more_than_two_levels_is_not_score_tested():
+def test_factor_with_more_than_two_levels_is_tested_one_category_at_a_time():
     rng = np.random.default_rng(2)
     d = pd.DataFrame({"x": rng.normal(size=200), "g": rng.choice(["a", "b", "c"], 200)})
     d.loc[:29, "g"] = None
     res = mar(d)
-    assert np.isnan(res.tests["p_value"].iloc[0])
-    assert "numeric column" in res.tests["note"].iloc[0]
+    assert not np.isnan(res.tests["p_value"].iloc[0])
+    assert any("Categories: `g`" in line for line in res.assumptions)
 
 
 def test_two_level_factor_is_score_tested_as_0_1():

@@ -106,13 +106,66 @@ class Prepared:
     values: dict  # numeric -> float ndarray; categorical -> pd.Categorical
     gappy: list = field(default_factory=list)
     complete: list = field(default_factory=list)
+    # Columns with gaps whose ordered categories were turned into numbers.
+    recoded: list = field(default_factory=list)
 
     @property
     def n(self) -> int:
         return len(next(iter(self.values.values()))) if self.values else 0
 
+    def subset(self, rows) -> Prepared:
+        """Only the rows where `rows` (a boolean mask) is True; None keeps all.
+        The columns, and which have gaps, stay as they are (R: subset_prep())."""
+        if rows is None:
+            return self
+        rows = np.asarray(rows, dtype=bool)
+        return Prepared(
+            self.columns,
+            self.kinds,
+            {c: v[rows] for c, v in self.values.items()},
+            self.gappy,
+            self.complete,
+            self.recoded,
+        )
 
-def prepare_data(df: pd.DataFrame) -> Prepared:
+
+def _level_numbers(categories) -> list | None:
+    """The categories as numbers, or None if any is not a number."""
+    out = []
+    for c in categories:
+        if isinstance(c, (bool, np.bool_)):
+            return None
+        try:
+            out.append(float(c))
+        except (TypeError, ValueError):
+            return None
+    return out
+
+
+def ordinal_scores(cat: pd.Categorical) -> np.ndarray | None:
+    """A categorical column as numbers when its 3 or more categories have an
+    order: ordered categories (1, 2, 3, ...) or categories that are all
+    numbers (the numbers themselves). None otherwise (R: is_ordinal() and
+    ordinal_scores())."""
+    cat = cat.remove_unused_categories()
+    if len(cat.categories) < 3:
+        return None
+    codes = np.asarray(cat.codes)
+    nums = _level_numbers(cat.categories)
+    if nums is not None:
+        lookup = np.array(nums, dtype=float)
+    elif cat.ordered:
+        lookup = np.arange(1, len(cat.categories) + 1, dtype=float)
+    else:
+        return None
+    return np.where(codes < 0, np.nan, lookup[np.maximum(codes, 0)])
+
+
+def prepare_data(df: pd.DataFrame, recode: bool = True) -> Prepared:
+    """Columns as numbers or categories, split into those with gaps and those
+    fully recorded. With `recode`, columns with gaps whose categories have an
+    order are tested as numbers (fully recorded ones stay categories, so the
+    covariates don't change)."""
     columns = list(df.columns)
     kinds, values = {}, {}
     for col in columns:
@@ -128,7 +181,16 @@ def prepare_data(df: pd.DataFrame) -> Prepared:
     has_na = df.isna().any(axis=0)
     gappy = [c for c in columns if has_na[c]]
     complete = [c for c in columns if not has_na[c]]
-    return Prepared(columns, kinds, values, gappy, complete)
+    recoded = []
+    if recode:
+        for c in gappy:
+            if kinds[c] != "categorical":
+                continue
+            scores = ordinal_scores(values[c])
+            if scores is not None:
+                kinds[c], values[c] = "numeric", scores
+                recoded.append(c)
+    return Prepared(columns, kinds, values, gappy, complete, recoded)
 
 
 def _bt(cols) -> str:

@@ -84,6 +84,33 @@ def check_against(data, instrument, ref):
     assert [line.replace("instrument=", "") for line in res.next_steps] == [
         _r_to_py_call(line) for line in ref["next_steps"]
     ]
+    # New in 2.4.0: questions not asked, what missr assumed, the likely story.
+    assert a.assumptions == ref["mar_assumptions"]
+    assert [list(r) for r in a.skips.itertuples(index=False)] == ref["skips"]
+    assert m.left_out == ref["mcar_left_out"]
+    assert res.assumptions == ref["assumptions"]
+    # Line for line, up to the tip's last sentence: R names haven, Python
+    # pyreadstat.
+    assert _before_tip_end(res.story) == [_r_to_py_text(line) for line in _before_tip_end(ref["story"])]
+    assert res.findings == ref["findings"]
+
+
+def _before_tip_end(lines):
+    for i, line in enumerate(lines):
+        if line.startswith("with the question or measurement"):
+            return lines[:i]
+    return lines
+
+
+def _r_to_py_text(line):
+    """An R line of the likely story, as the Python package prints it."""
+    import re
+
+    line = line.replace("missr(data, model = TRUE, labels = c(", "missr(data, model=True, labels={")
+    line = re.sub(r'(\w+) = "\.\.\."', r'"\1": "..."', line)
+    if "labels={" in line:
+        line = line.removesuffix("))") + "})"
+    return line
 
 
 def _r_to_py_call(line):
@@ -100,6 +127,23 @@ def _r_to_py_call(line):
 def test_examples_match_r(key, instrument):
     data = missr.load_dataset(key.removesuffix("_inst"))
     check_against(data, instrument, REF["examples"][key])
+
+
+def load_questionnaire():
+    """The made-up questionnaire of the R tests (make_questionnaire_test())."""
+    import pandas as pd
+
+    d = pd.read_csv(Path(__file__).parent / "questionnaire.csv.gz")
+    likert = ["never", "sometimes", "often", "always"]
+    for col in ("l1", "l2", "l3"):
+        d[col] = pd.Categorical(d[col], categories=likert, ordered=True)
+    return d
+
+
+def test_questionnaire_matches_r():
+    # Skip logic, ordered and unordered categories, and the pieces model
+    # (drawn with R's random numbers, so the probabilities match too).
+    check_against(load_questionnaire(), None, REF["examples"]["questionnaire"])
 
 
 @pytest.mark.parametrize("bench_id", list(REF["benchmarks"]))

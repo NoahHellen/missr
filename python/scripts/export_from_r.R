@@ -31,7 +31,9 @@ ref_one <- function(d, inst) {
   r <- suppressWarnings(missr(d, instrument = inst, model = TRUE))
   list(mcar = list(statistic = m$statistic, df = m$degrees_freedom, p = m$p_value, power = m$power, patterns = m$missing_patterns),
        mar = list(result = a$overall$result, verdict = a$verdict, tests = as.data.frame(a$tests), link = as.data.frame(a$link), candidates = as.data.frame(a$candidates)),
+       mar_assumptions = as.list(a$assumptions), skips = as.data.frame(a$skips), mcar_left_out = as.list(m$left_out),
        missr = list(mechanism = r$mechanism, verdict = r$verdict, next_steps = as.list(r$next_steps),
+         story = as.list(r$story), assumptions = as.list(r$assumptions), findings = as.list(r$findings),
          probability = r$probability, confident = r$confident, columns = as.data.frame(r$columns),
          features = {f <- suppressWarnings(mechanism_features(d)); lapply(seq_len(nrow(f)), function(i) c(list(variable = rownames(f)[i]), as.list(f[i, ])))}))
 }
@@ -39,6 +41,14 @@ ex <- list(
   pollutionlevels = ref_one(pollutionlevels, NULL), healthcheck = ref_one(healthcheck, NULL),
   animalhealth = ref_one(animalhealth, NULL), companydata = ref_one(companydata, NULL),
   companydata_inst = ref_one(companydata, c(employees = "employees_last_year")))
+# A made-up questionnaire from the R tests: skip logic, ordered and unordered
+# categories, and more columns with gaps than the main model handles (so the
+# best guess comes from pieces).
+qexpr <- parse(file.path(rdir, "tests", "testthat", "test-questionnaire.R"))
+eval(qexpr[[which(vapply(qexpr, function(e) identical(e[[2]], as.name("make_questionnaire_test")), logical(1)))]])
+questionnaire <- make_questionnaire_test()
+write.csv(fmt(questionnaire), gzfile(file.path(refdir, "questionnaire.csv.gz")), row.names = FALSE, na = "")
+ex$questionnaire <- ref_one(questionnaire, NULL)
 bench <- lapply(seq_len(nrow(b)), function(i) list(id = b$id[i],
   plain = ref_one(b$data[[i]], NULL), inst = ref_one(b$data[[i]], b$instrument[[i]])))
 writeLines(jsonlite::toJSON(list(examples = ex, benchmarks = bench), auto_unbox = TRUE, digits = NA, na = "null"), file.path(refdir, "reference.json"))
@@ -46,4 +56,6 @@ writeLines(jsonlite::toJSON(list(examples = ex, benchmarks = bench), auto_unbox 
 sink(file.path(refdir, "printed.txt"))
 print(missr(healthcheck, model = TRUE)); cat("=====\n"); print(missr(companydata, instrument = c(employees = "employees_last_year")), verbose = TRUE)
 cat("=====\n"); print(mar(companydata)); cat("=====\n"); print(mcar(pollutionlevels, verbose = TRUE)); cat("=====\n"); print(missr(pollutionlevels))
+cat("=====\n"); print(suppressWarnings(missr(questionnaire, model = TRUE)))
+cat("=====\n"); print(suppressWarnings(missr(healthcheck, model = TRUE, labels = c(age = "Age in years"))))
 sink()

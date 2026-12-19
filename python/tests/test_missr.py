@@ -183,6 +183,23 @@ depend on other columns you recorded. MNAR is also possible (49%). This
 guess comes from a model trained on thousands of datasets where the cause
 was known. It is not proof.
 
+A likely story (a guess from the patterns, not a finding):
+The gaps in `rbc` are more common among younger people (about 8% missing,
+against 0% for the rest). For example, these people may see it as less
+relevant to them, find it harder to give, or drop out before it is
+recorded. That would make the gaps depend on something you recorded,
+whatever the values would have been: MAR. If instead the values themselves
+decided (say, the highest ones going unrecorded), it would be MNAR. The
+data can't rule that out. Check whether this fits how your data were
+collected.
+
+Tip: this story would be clearer if missr knew what your columns mean. Tell
+it what each one records, for example:
+  missr(data, model=True, labels={"age": "...", "rbc": "..."})
+with the question or measurement in place of each "..." (e.g. "Works full
+time"). If your data come from SPSS or Stata, read them with pyreadstat
+instead and pass labels=meta.column_names_to_labels.
+
 What missr found:
 
 1. `rbc` is missing more often where `age` is lower (`age` averages 16.5
