@@ -29,6 +29,14 @@ def compact(r):
         "columns": [
             [c["variable"], c["likely"], c["MCAR"], c["MAR"], c["MNAR"], c.get("reason")] for c in r["missr"]["columns"]
         ],
+        "story": r["missr"].get("story", []),
+        "assumptions": r["missr"].get("assumptions", []),
+        "findings": r["missr"].get("findings", []),
+        "mar_assumptions": r.get("mar_assumptions", []),
+        "skips": [
+            [k["variable"], k["asked_when"], k["not_asked"], k["missing_answers"]] for k in r.get("skips", [])
+        ],
+        "mcar_left_out": r.get("mcar_left_out", []),
         "features": [
             [f["variable"]] + [f.get(k) for k in FEATURES] for f in r["missr"]["features"]
         ],

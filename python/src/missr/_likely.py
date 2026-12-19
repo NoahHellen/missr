@@ -15,8 +15,8 @@ from . import _format as fmt
 from . import _model
 from ._checks import Prepared, prepare_data
 from ._mar import build_design, link_test, score_test
-from ._mcar import mcar
-from ._stats import glm_binomial, lsfit, pchisq_upper, quiet_fp
+from ._mcar import mcar_test
+from ._stats import cor, glm_binomial, lsfit, pchisq_upper, quiet_fp
 
 FEATURES = [
     "log_n", "frac", "n_cov", "n_gappy", "little", "link", "lin_all",
@@ -74,7 +74,7 @@ def little_column(y: np.ndarray, prep: Prepared) -> float:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            return mcar(df).p_value
+            return mcar_test(df, gaps=False).p_value
     except Exception:  # noqa: BLE001 - mirrors R's tryCatch
         return math.nan
 
@@ -159,9 +159,13 @@ def column_features(y: np.ndarray, g: str, prep: Prepared, X_lin, X_spl) -> dict
 
     f["score"] = abs(score_test(y, X_lin, X_spl)["statistic"])
 
+    # Cross check against the other columns with gaps. With many of them
+    # (questionnaires), only the MAX_CROSS whose values differ most between
+    # rows with and without a gap in this column are checked: each check
+    # costs two logistic fits.
     cross_p = []
-    for z in prep.gappy:
-        if z == g or prep.kinds[z] != "numeric":
+    for z in cross_columns(d, [z for z in prep.gappy if z != g], prep):
+        if prep.kinds[z] != "numeric":
             continue
         zz = prep.values[z]
         oz = ~np.isnan(zz)
@@ -177,24 +181,102 @@ def column_features(y: np.ndarray, g: str, prep: Prepared, X_lin, X_spl) -> dict
     return f
 
 
-def mechanism_features(df: pd.DataFrame) -> pd.DataFrame:
-    """One row of features per gappy column that can be classified."""
+MAX_CROSS = 10
+
+
+def cross_columns(d: np.ndarray, others: list, prep: Prepared) -> list:
+    """The other columns with gaps to cross check: all of them, or with more
+    than MAX_CROSS, those whose values differ most between rows with and
+    without a gap (d = 1 where missing)."""
+    if len(others) <= MAX_CROSS:
+        return others
+    r = []
+    for z in others:
+        if prep.kinds[z] != "numeric":
+            r.append(math.nan)
+            continue
+        zz = prep.values[z]
+        oz = ~np.isnan(zz)
+        r.append(abs(cor(zz[oz], d[oz])))
+    r = np.array(r, dtype=float)
+    keep = [i for i in sorted(range(len(others)), key=lambda i: -r[i]) if not math.isnan(r[i])]
+    return [others[i] for i in keep[:MAX_CROSS]]
+
+
+# The main model's range: data beyond any of these get the pieces model
+# (_pieces.py) or no guess.
+MODEL_LIMITS = {"rows": 5000, "n_cov": 20, "n_gappy": 6}
+MODEL_RANGE_TEXT = (
+    "missr's learned model was trained on data with up to 2,000 rows, about "
+    "10 fully recorded covariates and 3 columns with gaps."
+)
+
+
+def outside_range(f: pd.DataFrame) -> list[str]:
+    """How the data go beyond the main model's range, as phrases."""
+    if f.empty:
+        return []
+    rows = round(math.exp(float(f["log_n"].max())))
+    cov = int(f["n_cov"].max())
+    gappy = int(f["n_gappy"].max())
+    out = []
+    if rows > MODEL_LIMITS["rows"]:
+        out.append(f"{rows:,} rows")
+    if cov > MODEL_LIMITS["n_cov"]:
+        out.append(f"{cov} fully recorded covariates")
+    if gappy > MODEL_LIMITS["n_gappy"]:
+        out.append(f"{gappy} columns with gaps")
+    return out
+
+
+def outside_range_lines(f: pd.DataFrame) -> list[str]:
+    over = outside_range(f)
+    if not over:
+        return []
+    return fmt.wrap(
+        f"- No best guess: {MODEL_RANGE_TEXT} Your data has {fmt.and_list(over)}. "
+        "So far beyond what it was trained on, its guesses can't be trusted, so "
+        "missr didn't use it.",
+        indent="  ",
+        exdent="    ",
+    )
+
+
+def mechanism_features(df: pd.DataFrame, asked: dict | None = None) -> pd.DataFrame:
+    """One row of features per gappy column that can be classified. A column
+    with questions not asked (`asked`, see _gaps.py) is looked at only on the
+    rows where it was asked."""
+    asked = asked or {}
     prep = prepare_data(df)
     X_lin = build_design(prep, prep.complete, spline_df=0)
     X_spl = build_design(prep, prep.complete, spline_df=3)
     rows = {}
     for g in prep.gappy:
-        if prep.kinds[g] == "numeric":
-            y = prep.values[g]
-        elif prep.kinds[g] == "categorical":
-            cat = prep.values[g].remove_unused_categories()
-            if len(cat.categories) != 2:
-                continue
-            y = np.where(cat.codes < 0, np.nan, cat.codes.astype(float))
-        else:
+        pg = prep.subset(asked.get(g))
+        y = column_numbers(pg, g)
+        if y is None or not np.isnan(y).any():
             continue
-        rows[g] = column_features(np.asarray(y, dtype=float), g, prep, X_lin, X_spl)
+        if g in asked:
+            rows[g] = column_features(
+                y, g, pg, build_design(pg, pg.complete, spline_df=0),
+                build_design(pg, pg.complete, spline_df=3),
+            )  # fmt: skip
+        else:
+            rows[g] = column_features(y, g, prep, X_lin, X_spl)
     return pd.DataFrame.from_dict(rows, orient="index", columns=FEATURES)
+
+
+def column_numbers(prep: Prepared, g) -> np.ndarray | None:
+    """Column `g` as numbers (a yes/no category as 0 and 1), or None if it
+    can't be classified."""
+    if prep.kinds[g] == "numeric":
+        return np.asarray(prep.values[g], dtype=float)
+    if prep.kinds[g] == "categorical":
+        cat = prep.values[g].remove_unused_categories()
+        if len(cat.categories) != 2:
+            return None
+        return np.where(cat.codes < 0, np.nan, cat.codes.astype(float))
+    return None
 
 
 def model_inputs(f: pd.DataFrame) -> pd.DataFrame:
@@ -220,12 +302,12 @@ def model_inputs(f: pd.DataFrame) -> pd.DataFrame:
     return x
 
 
-def predict_mechanism(f: pd.DataFrame) -> pd.DataFrame:
+def predict_mechanism(f: pd.DataFrame, model=_model) -> pd.DataFrame:
     """Probabilities of MCAR, MAR and MNAR per row of features."""
-    x = model_inputs(f)[_model.INPUTS].to_numpy(dtype=float)
-    z = (x - np.array(_model.CENTER)) / np.array(_model.SCALE)
+    x = model_inputs(f)[model.INPUTS].to_numpy(dtype=float)
+    z = (x - np.array(model.CENTER)) / np.array(model.SCALE)
     z1 = np.column_stack([np.ones(len(z)), z])
-    eta = np.column_stack([np.zeros(len(z)), z1 @ np.array(_model.COEF_MAR), z1 @ np.array(_model.COEF_MNAR)])
+    eta = np.column_stack([np.zeros(len(z)), z1 @ np.array(model.COEF_MAR), z1 @ np.array(model.COEF_MNAR)])
     p = np.exp(eta - eta.max(axis=1, keepdims=True))
     p /= p.sum(axis=1, keepdims=True)
     return pd.DataFrame(p, index=f.index, columns=MECHANISMS)
@@ -239,20 +321,57 @@ def empty_columns() -> pd.DataFrame:
     )  # fmt: skip
 
 
-def likely_mechanism(df: pd.DataFrame, mcar_res, mar_res, alpha: float):
+def likely_mechanism(df: pd.DataFrame, mcar_res, mar_res, alpha: float, asked: dict | None = None):
     """The learned model's view per column, adjusted by the formal tests, and
     one mechanism for the data frame (as R's likely_mechanism()). None if no
-    column can be classified."""
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            f = mechanism_features(df)
-    except Exception:  # noqa: BLE001 - mirrors R's tryCatch
-        return None
-    if f.empty:
-        return None
-    p = predict_mechanism(f).to_numpy().copy()
-    names = list(f.index)
+    column can be classified; {"skipped": True, "assumptions": [...]} if the
+    data are too far beyond the model's range for a guess."""
+    from ._pieces import PIECE_SIZE, PIECES_MNAR_BAR, pieces_lines, pieces_mechanism
+
+    asked = asked or {}
+    # Too far beyond the training data: no guess, only the reason. Checked on
+    # the sizes first, which are quick, before the features, which are not.
+    prep = prepare_data(df)
+    sizes = pd.DataFrame(
+        {
+            "log_n": [math.log(len(df))],
+            "n_cov": [build_design(prep, prep.complete, spline_df=0).shape[1] - 1],
+            "n_gappy": [len(prep.gappy)],
+        }
+    )
+    range_of = sizes
+    outside = outside_range_lines(sizes)
+    f = None
+    if not outside:
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                f = mechanism_features(df, asked)
+        except Exception:  # noqa: BLE001 - mirrors R's tryCatch
+            return None
+        if f.empty:
+            return None
+        outside = outside_range_lines(f)
+        range_of = f
+    # Beyond the main model's range: with enough rows, the pieces model
+    # (_pieces.py); otherwise no guess, only the reason.
+    in_pieces = bool(outside)
+    if in_pieces:
+        pm = None
+        if len(df) >= PIECE_SIZE["rows"]:
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    pm = pieces_mechanism(df, asked)
+            except Exception:  # noqa: BLE001 - mirrors R's tryCatch
+                pm = None
+        if pm is None:
+            return {"skipped": True, "assumptions": outside}
+        p = pm[MECHANISMS].to_numpy(dtype=float).copy()
+        names = list(pm.index)
+    else:
+        p = predict_mechanism(f).to_numpy().copy()
+        names = list(f.index)
     tests = mar_res.tests
 
     def renorm(row):
@@ -272,20 +391,31 @@ def likely_mechanism(df: pd.DataFrame, mcar_res, mar_res, alpha: float):
             p[i, 0] = 0.0
         p[i] = renorm(p[i])
     likely = [MECHANISMS[int(np.argmax(row))] for row in p]
+    # From pieces, a column is called MNAR only with a probability of at
+    # least PIECES_MNAR_BAR, otherwise the likelier of MCAR and MAR (see
+    # pieces_lines()).
+    leaning = []
+    if in_pieces:
+        for i, v in enumerate(names):
+            if likely[i] == "MNAR" and p[i, 2] < PIECES_MNAR_BAR:
+                leaning.append(v)
+                likely[i] = "MAR" if p[i, 1] >= p[i, 0] else "MCAR"
+    # Little's test found the data are not MCAR: at least one column is not.
     little_rejects = not math.isnan(mcar_res.p_value) and mcar_res.p_value < alpha
     if little_rejects and all(m == "MCAR" for m in likely):
         i = int(np.argmin(p[:, 0]))
         p[i, 0] = 0.0
         p[i] = renorm(p[i])
         likely[i] = MECHANISMS[int(np.argmax(p[i]))]
+        if in_pieces and likely[i] == "MNAR" and p[i, 2] < PIECES_MNAR_BAR:
+            likely[i] = "MAR"
 
-    prep = prepare_data(df)
     reasons = []
     for v, m in zip(names, likely):
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                reasons.append(column_reason(v, m, prep))
+                reasons.append(column_reason(v, m, prep.subset(asked.get(v))))
         except Exception:  # noqa: BLE001 - mirrors R's tryCatch
             reasons.append(None)
     columns = pd.DataFrame(
@@ -304,9 +434,13 @@ def likely_mechanism(df: pd.DataFrame, mcar_res, mar_res, alpha: float):
         mechanism = "MAR"
     else:
         mechanism = "MCAR"
-    deciding = [m == mechanism for m in likely]
+    deciding = np.array([m == mechanism for m in likely])
     k = MECHANISMS.index(mechanism)
-    if mechanism == "MCAR":
+    if in_pieces and mechanism != "MNAR":
+        # From pieces, MAR or MCAR is only "no column clearly MNAR": the
+        # average over the columns deciding it, not the most certain of them.
+        probability = float(p[deciding, k].mean())
+    elif mechanism == "MCAR":
         probability = float(p[:, 0].min())
     else:
         probability = float(p[deciding, k].max())
@@ -315,6 +449,8 @@ def likely_mechanism(df: pd.DataFrame, mcar_res, mar_res, alpha: float):
         "probability": probability,
         "driven_by": [v for v, dec in zip(names, deciding) if dec],
         "columns": columns,
+        "pieces": in_pieces,
+        "assumptions": pieces_lines(outside_range(range_of), leaning) if in_pieces else [],
     }
 
 
@@ -425,14 +561,17 @@ def column_reason(g: str, likely: str, prep: Prepared) -> str:
 
 def likely_verdict(likely: dict) -> str:
     prob = likely["probability"]
-    if prob >= 0.8:
+    pieces = bool(likely.get("pieces")) and likely["mechanism"] != "MNAR"
+    if pieces:
+        lead = "Leaning towards"
+    elif prob >= 0.8:
         lead = "Most likely"
     elif prob >= 0.6:
         lead = "Probably"
     else:
         lead = "Leaning towards"
     pct = fmt.fmt_pct(prob)[0]
-    cols = fmt.backtick(likely["driven_by"])
+    cols = fmt.backtick_some(likely["driven_by"], fmt.MAX_LISTED)
     mech = likely["mechanism"]
     if mech == "MCAR":
         head = f"{lead} MCAR (estimated probability {pct}): the gaps look random."
@@ -447,11 +586,21 @@ def likely_verdict(likely: dict) -> str:
             f"{lead} MNAR in {cols} (estimated probability {pct}): whether a value "
             "is missing seems to depend on the missing value itself."
         )
+    if pieces:
+        head += (
+            " No column is clearly MNAR, but on data this large missr can't rule "
+            "MNAR out (see what missr assumed)."
+        )
     parts = [head]
     if mech != "MCAR":
         cols_df = likely["columns"]
         rows = cols_df[cols_df["variable"].isin(likely["driven_by"])]
-        parts += [r for r in rows["reason"] if isinstance(r, str)]
+        why = [r for r in rows["reason"] if isinstance(r, str)]
+        if len(why) > fmt.MAX_REASONS:
+            why = why[: fmt.MAX_REASONS] + [
+                f"(Reasons for the other {len(why) - fmt.MAX_REASONS} columns are in `columns`.)"
+            ]
+        parts += why
     if prob < 0.6:
         cols_df = likely["columns"]
         row = cols_df[cols_df["variable"] == likely["driven_by"][0]].iloc[0]
