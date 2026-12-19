@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">missr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.3.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.4.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -58,7 +58,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Introduction to missr</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/NoahHellen/missr/blob/py-v2.3.1/vignettes/introduction.Rmd" class="external-link"><code>vignettes/introduction.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/NoahHellen/missr/blob/main/vignettes/introduction.Rmd" class="external-link"><code>vignettes/introduction.Rmd</code></a></small>
       <div class="d-none name"><code>introduction.Rmd</code></div>
     </div>
 
@@ -171,6 +171,21 @@ see the tests and their numbers.</p>
 <span><span class="co">## </span></span>
 <span><span class="co">## Answer: MNAR in `employees`. Whether a value is missing depends on the</span></span>
 <span><span class="co">## value itself.</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">## A likely story (a guess from the patterns, not a finding):</span></span>
+<span><span class="co">## For example, where `employees` would be low, it may not have been given (it</span></span>
+<span><span class="co">## can feel like an admission), or the measurement may not detect values that</span></span>
+<span><span class="co">## low. That would be MNAR: the gaps depend on the missing values themselves.</span></span>
+<span><span class="co">## A column you didn't record that drives the gaps would look the same. Check</span></span>
+<span><span class="co">## whether this fits how your data were collected.</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">## Tip: this story would be clearer if missr knew what your columns mean. Tell</span></span>
+<span><span class="co">## it what each one records, for example:</span></span>
+<span><span class="co">##   missr(data, model = TRUE, labels = c(employees = "..."))</span></span>
+<span><span class="co">## with the question or measurement in place of each "..." (e.g. "Works full</span></span>
+<span><span class="co">## time"). If your data come from SPSS or Stata, read them with</span></span>
+<span><span class="co">## haven::read_sav() or haven::read_dta() instead: their labels come along and</span></span>
+<span><span class="co">## missr uses them.</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## What missr found:</span></span>
 <span><span class="co">## </span></span>
@@ -288,6 +303,25 @@ datasets with known mechanisms (experimental):</p>
 <span><span class="co">## Per column:</span></span>
 <span><span class="co">##   `product_rating`: MCAR 72%, MNAR 27%, MAR 1%</span></span>
 <span><span class="co">##   `employees`: MNAR 66%, MAR 34%, MCAR 0%</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">## A likely story (a guess from the patterns, not a finding):</span></span>
+<span><span class="co">## For example, where `employees` would be low, it may not have been given (it</span></span>
+<span><span class="co">## can feel like an admission), or the measurement may not detect values that</span></span>
+<span><span class="co">## low. That would be MNAR: the gaps depend on the missing values themselves.</span></span>
+<span><span class="co">## A column you didn't record that drives the gaps would look the same. But</span></span>
+<span><span class="co">## the gaps also follow `employees_last_year`: they are more common among rows</span></span>
+<span><span class="co">## with lower `employees_last_year` (about 48% missing, against 15%). If that</span></span>
+<span><span class="co">## is what decides, not the values themselves, it is MAR instead: for example,</span></span>
+<span><span class="co">## for them the value may have been harder or less important to record, or may</span></span>
+<span><span class="co">## not have applied. Check whether this fits how your data were collected.</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">## Tip: this story would be clearer if missr knew what your columns mean. Tell</span></span>
+<span><span class="co">## it what each one records, for example:</span></span>
+<span><span class="co">##   missr(data, model = TRUE, labels = c(employees = "...", employees_last_year = "..."))</span></span>
+<span><span class="co">## with the question or measurement in place of each "..." (e.g. "Works full</span></span>
+<span><span class="co">## time"). If your data come from SPSS or Stata, read them with</span></span>
+<span><span class="co">## haven::read_sav() or haven::read_dta() instead: their labels come along and</span></span>
+<span><span class="co">## missr uses them.</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## What missr found:</span></span>
 <span><span class="co">## </span></span>

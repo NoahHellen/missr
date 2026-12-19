@@ -27,7 +27,14 @@ tests instead, with their statistics, hypotheses and assumptions.
 ## Usage
 
 ``` r
-missr(data, instrument = NULL, alpha = 0.01, model = FALSE, verbose = FALSE)
+missr(
+  data,
+  instrument = NULL,
+  alpha = 0.01,
+  model = FALSE,
+  verbose = FALSE,
+  labels = NULL
+)
 ```
 
 ## Arguments
@@ -59,6 +66,13 @@ missr(data, instrument = NULL, alpha = 0.01, model = FALSE, verbose = FALSE)
   If `TRUE`, print the statistics, hypotheses and assumptions as well as
   the verdict. Only affects printing: the returned object always holds
   every number.
+
+- labels:
+
+  Optional: what columns mean, as a named character vector, e.g.
+  `c(wage = "Monthly wage", hours = "Hours worked per week")`. Used only
+  for the likely story. Labels stored in the data (attribute `"label"`)
+  are used when this is not given.
 
 ## Value
 
@@ -118,6 +132,17 @@ An object of class `missr_result`, a list with:
 - alpha, instrument, model, verbose:
 
   The arguments used.
+
+- assumptions:
+
+  What missr assumed about the data before testing (see "Before testing"
+  in [`mar()`](https://noahhellen.github.io/missr/reference/mar.md)), as
+  lines of text, printed with the result. Empty for most data.
+
+- story:
+
+  A likely story behind the gaps, as lines of text, printed with the
+  result (see "A likely story"). Empty when missr names no mechanism.
 
 ## Details
 
@@ -188,7 +213,45 @@ can't be predicted from the others (then self-masking leaves no trace;
 Berrett & Samworth 2023), when values go missing at both extremes or in
 the middle, and when data are missing by design along the column's best
 predictor (e.g. everyone under some age), which looks like MNAR. Columns
-with gaps that are factors with more than two levels are not classified.
+with gaps that are unordered factors with more than two levels are not
+classified. Questions not asked (see "Before testing" in
+[`mar()`](https://noahhellen.github.io/missr/reference/mar.md)) are
+classified on the rows where they were asked.
+
+The model was trained on data with 150 to 2,000 rows, up to about 10
+fully recorded covariates and 1 to 3 columns with gaps. Far beyond that
+(more than 5,000 rows, 20 fully recorded covariates or 6 columns with
+gaps) its guesses can't be trusted. Such data, if they have at least
+2,000 rows, are guessed from pieces instead: for each column with gaps,
+5 random pieces of about 2,000 rows, each with the 3 fully recorded
+columns most linked to its gaps, 6 others at random and 2 other columns
+with gaps, go to a second model trained on such pieces of made-up
+questionnaires, and its answers are averaged (averaging over random sets
+of columns, as the PKLM test of Spohn et al. 2025 does). A column is
+called MNAR only when its averaged probability is at least 80%: on test
+questionnaires, 98% of columns called MNAR this way were MNAR, but only
+about 1 in 7 MNAR columns was found. So from pieces, MAR or MCAR means
+"no column is clearly MNAR", and is always worded "leaning towards".
+Smaller data beyond the range get no best guess. Either way missr says
+what it did under "What missr assumed about your data".
+
+**A likely story.** Whenever missr names a mechanism, it also tells a
+likely story behind the gaps in everyday words, clearly marked as a
+guess. For MAR: which recorded column the gaps follow most, in which
+group they are more common (e.g. "people with higher hours worked", with
+the share missing in and outside it), other columns the gaps follow, and
+a plausible reason. For MNAR: whether high or low values seem to be
+going missing and why that might be, and, if the gaps also follow a
+recorded column, the MAR story that would explain them instead. For
+MCAR: the kinds of chance events that look like it. Reasons are picked
+from common topics recognised in a column's name or label (age, sex,
+education, income, work, migration or language, health, region),
+otherwise a general one. missr can't know why values went missing: check
+whether the story fits how the data were collected. Labels are read from
+the data (attribute `"label"`, and value labels in `"labels"`, as set
+when haven reads SPSS or Stata files) or given in `labels`. When the
+columns a story names have no labels, it ends with a tip showing how to
+add them, with those columns filled in.
 
 See [`mar()`](https://noahhellen.github.io/missr/reference/mar.md) for
 what an instrument is and how the tests work, and
@@ -209,6 +272,13 @@ Berrett TB, Samworth RJ. Optimal nonparametric testing of Missing
 Completely At Random and its connections to compatibility. Annals of
 Statistics. 2023;51(5):2170-93.
 [doi:10.1214/23-AOS2326](https://doi.org/10.1214/23-AOS2326)
+
+Spohn M-L, Naef J, Michel L, Meinshausen N. PKLM: A flexible MCAR test
+using classification. Psychometrika. 2025;90:280-303. arXiv:2109.10150.
+
+Collins LM, Schafer JL, Kam C-M. A comparison of inclusive and
+restrictive strategies in modern missing data procedures. Psychological
+Methods. 2001;6:330-51.
 
 ## See also
 
@@ -359,6 +429,21 @@ res
 #> Answer: MNAR in `employees`. Whether a value is missing depends on the
 #> value itself.
 #> 
+#> A likely story (a guess from the patterns, not a finding):
+#> For example, where `employees` would be low, it may not have been given (it
+#> can feel like an admission), or the measurement may not detect values that
+#> low. That would be MNAR: the gaps depend on the missing values themselves.
+#> A column you didn't record that drives the gaps would look the same. Check
+#> whether this fits how your data were collected.
+#> 
+#> Tip: this story would be clearer if missr knew what your columns mean. Tell
+#> it what each one records, for example:
+#>   missr(data, model = TRUE, labels = c(employees = "..."))
+#> with the question or measurement in place of each "..." (e.g. "Works full
+#> time"). If your data come from SPSS or Stata, read them with
+#> haven::read_sav() or haven::read_dta() instead: their labels come along and
+#> missr uses them.
+#> 
 #> What missr found:
 #> 
 #> 1. `employees` is missing more often where `employees_last_year` is lower
@@ -405,6 +490,21 @@ res$mechanism
 print(res, verbose = TRUE)
 #> MNAR in `employees` (confident): whether a value is missing depends on the
 #> missing value itself.
+#> 
+#> A likely story (a guess from the patterns, not a finding):
+#> For example, where `employees` would be low, it may not have been given (it
+#> can feel like an admission), or the measurement may not detect values that
+#> low. That would be MNAR: the gaps depend on the missing values themselves.
+#> A column you didn't record that drives the gaps would look the same. Check
+#> whether this fits how your data were collected.
+#> 
+#> Tip: this story would be clearer if missr knew what your columns mean. Tell
+#> it what each one records, for example:
+#>   missr(data, model = TRUE, labels = c(employees = "..."))
+#> with the question or measurement in place of each "..." (e.g. "Works full
+#> time"). If your data come from SPSS or Stata, read them with
+#> haven::read_sav() or haven::read_dta() instead: their labels come along and
+#> missr uses them.
 #> 
 #>   MCAR (Little's test):            not MCAR (p < 0.001)
 #>   Gaps follow a recorded column:   yes (smallest adjusted p < 0.001)

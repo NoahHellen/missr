@@ -112,6 +112,21 @@ missr(companydata, instrument = c(employees = "employees_last_year"))
     ## Answer: MNAR in `employees`. Whether a value is missing depends on the
     ## value itself.
     ## 
+    ## A likely story (a guess from the patterns, not a finding):
+    ## For example, where `employees` would be low, it may not have been given (it
+    ## can feel like an admission), or the measurement may not detect values that
+    ## low. That would be MNAR: the gaps depend on the missing values themselves.
+    ## A column you didn't record that drives the gaps would look the same. Check
+    ## whether this fits how your data were collected.
+    ## 
+    ## Tip: this story would be clearer if missr knew what your columns mean. Tell
+    ## it what each one records, for example:
+    ##   missr(data, model = TRUE, labels = c(employees = "..."))
+    ## with the question or measurement in place of each "..." (e.g. "Works full
+    ## time"). If your data come from SPSS or Stata, read them with
+    ## haven::read_sav() or haven::read_dta() instead: their labels come along and
+    ## missr uses them.
+    ## 
     ## What missr found:
     ## 
     ## 1. `employees` is missing more often where `employees_last_year` is lower
@@ -253,6 +268,25 @@ missr(companydata, model = TRUE)
     ## Per column:
     ##   `product_rating`: MCAR 72%, MNAR 27%, MAR 1%
     ##   `employees`: MNAR 66%, MAR 34%, MCAR 0%
+    ## 
+    ## A likely story (a guess from the patterns, not a finding):
+    ## For example, where `employees` would be low, it may not have been given (it
+    ## can feel like an admission), or the measurement may not detect values that
+    ## low. That would be MNAR: the gaps depend on the missing values themselves.
+    ## A column you didn't record that drives the gaps would look the same. But
+    ## the gaps also follow `employees_last_year`: they are more common among rows
+    ## with lower `employees_last_year` (about 48% missing, against 15%). If that
+    ## is what decides, not the values themselves, it is MAR instead: for example,
+    ## for them the value may have been harder or less important to record, or may
+    ## not have applied. Check whether this fits how your data were collected.
+    ## 
+    ## Tip: this story would be clearer if missr knew what your columns mean. Tell
+    ## it what each one records, for example:
+    ##   missr(data, model = TRUE, labels = c(employees = "...", employees_last_year = "..."))
+    ## with the question or measurement in place of each "..." (e.g. "Works full
+    ## time"). If your data come from SPSS or Stata, read them with
+    ## haven::read_sav() or haven::read_dta() instead: their labels come along and
+    ## missr uses them.
     ## 
     ## What missr found:
     ## 

@@ -41,7 +41,7 @@ instead, with their statistics, hypotheses and assumptions."><meta property="og:
 
     <a class="navbar-brand me-2" href="../index.html">missr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.3.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.4.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -67,7 +67,7 @@ instead, with their statistics, hypotheses and assumptions."><meta property="og:
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Find how data went missing: MCAR, MAR or MNAR</h1>
-      <small class="dont-index">Source: <a href="https://github.com/NoahHellen/missr/blob/py-v2.3.1/R/missr.R" class="external-link"><code>R/missr.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/NoahHellen/missr/blob/main/R/missr.R" class="external-link"><code>R/missr.R</code></a></small>
       <div class="d-none name"><code>missr.Rd</code></div>
     </div>
 
@@ -94,7 +94,14 @@ instead, with their statistics, hypotheses and assumptions.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">missr</span><span class="op">(</span><span class="va">data</span>, instrument <span class="op">=</span> <span class="cn">NULL</span>, alpha <span class="op">=</span> <span class="fl">0.01</span>, model <span class="op">=</span> <span class="cn">FALSE</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">missr</span><span class="op">(</span></span>
+<span>  <span class="va">data</span>,</span>
+<span>  instrument <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  alpha <span class="op">=</span> <span class="fl">0.01</span>,</span>
+<span>  model <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  labels <span class="op">=</span> <span class="cn">NULL</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -127,6 +134,13 @@ when the formal tests can't settle the mechanism. Experimental. Default
 <dd><p>If <code>TRUE</code>, print the statistics, hypotheses and assumptions
 as well as the verdict. Only affects printing: the returned object always
 holds every number.</p></dd>
+
+
+<dt id="arg-labels">labels<a class="anchor" aria-label="anchor" href="#arg-labels"></a></dt>
+<dd><p>Optional: what columns mean, as a named character vector,
+e.g. <code>c(wage = "Monthly wage", hours = "Hours worked per week")</code>. Used
+only for the likely story. Labels stored in the data (attribute
+<code>"label"</code>) are used when this is not given.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -172,6 +186,16 @@ and MNAR.</p></dd>
 
 <dt>alpha, instrument, model, verbose</dt>
 <dd><p>The arguments used.</p></dd>
+
+<dt>assumptions</dt>
+<dd><p>What missr assumed about the data before testing (see
+"Before testing" in <code><a href="mar.html">mar()</a></code>), as lines of text, printed with the result.
+Empty for most data.</p></dd>
+
+<dt>story</dt>
+<dd><p>A likely story behind the gaps, as lines of text, printed
+with the result (see "A likely story"). Empty when missr names no
+mechanism.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -226,7 +250,42 @@ can't be predicted from the others (then self-masking leaves no trace;
 Berrett &amp; Samworth 2023), when values go missing at both extremes or in
 the middle, and when data are missing by design along the column's best
 predictor (e.g. everyone under some age), which looks like MNAR. Columns
-with gaps that are factors with more than two levels are not classified.</p>
+with gaps that are unordered factors with more than two levels are not
+classified. Questions not asked (see "Before testing" in <code><a href="mar.html">mar()</a></code>) are
+classified on the rows where they were asked.</p>
+<p>The model was trained on data with 150 to 2,000 rows, up to about 10
+fully recorded covariates and 1 to 3 columns with gaps. Far beyond that
+(more than 5,000 rows, 20 fully recorded covariates or 6 columns with
+gaps) its guesses can't be trusted. Such data, if they have at least
+2,000 rows, are guessed from pieces instead: for each column with gaps,
+5 random pieces of about 2,000 rows, each with the 3 fully recorded
+columns most linked to its gaps, 6 others at random and 2 other columns
+with gaps, go to a second model trained on such pieces of made-up
+questionnaires, and its answers are averaged (averaging over random sets
+of columns, as the PKLM test of Spohn et al. 2025 does). A column is
+called MNAR only when its averaged probability is at least 80%: on test
+questionnaires, 98% of columns called MNAR this way were MNAR, but only
+about 1 in 7 MNAR columns was found. So from pieces, MAR or MCAR means
+"no column is clearly MNAR", and is always worded "leaning towards".
+Smaller data beyond the range get no best guess. Either way missr says
+what it did under "What missr assumed about your data".</p>
+<p><strong>A likely story.</strong> Whenever missr names a mechanism, it also tells a
+likely story behind the gaps in everyday words, clearly marked as a
+guess. For MAR: which recorded column the gaps follow most, in which
+group they are more common (e.g. "people with higher hours worked",
+with the share missing in and outside it), other columns the gaps
+follow, and a plausible reason. For MNAR: whether high or low values
+seem to be going missing and why that might be, and, if the gaps also
+follow a recorded column, the MAR story that would explain them instead.
+For MCAR: the kinds of chance events that look like it. Reasons are
+picked from common topics recognised in a column's name or label (age,
+sex, education, income, work, migration or language, health, region),
+otherwise a general one. missr can't know why values went missing:
+check whether the story fits how the data were collected. Labels are
+read from the data (attribute <code>"label"</code>, and value labels in
+<code>"labels"</code>, as set when haven reads SPSS or Stata files) or given in
+<code>labels</code>. When the columns a story names have no labels, it ends with a
+tip showing how to add them, with those columns filled in.</p>
 <p>See <code><a href="mar.html">mar()</a></code> for what an instrument is and how the tests work, and
 <code><a href="mcar.html">mcar()</a></code> for Little's test.</p>
     </div>
@@ -240,6 +299,11 @@ Proceedings of AISTATS. 2014;33:643-50.</p>
 <p>Berrett TB, Samworth RJ. Optimal nonparametric testing of Missing
 Completely At Random and its connections to compatibility. Annals of
 Statistics. 2023;51(5):2170-93. <a href="https://doi.org/10.1214/23-AOS2326" class="external-link">doi:10.1214/23-AOS2326</a></p>
+<p>Spohn M-L, Naef J, Michel L, Meinshausen N. PKLM: A flexible MCAR test
+using classification. Psychometrika. 2025;90:280-303. arXiv:2109.10150.</p>
+<p>Collins LM, Schafer JL, Kam C-M. A comparison of inclusive and
+restrictive strategies in modern missing data procedures. Psychological
+Methods. 2001;6:330-51.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -388,6 +452,21 @@ Statistics. 2023;51(5):2170-93. <a href="https://doi.org/10.1214/23-AOS2326" cla
 <span class="r-out co"><span class="r-pr">#&gt;</span> Answer: MNAR in `employees`. Whether a value is missing depends on the</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> value itself.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> A likely story (a guess from the patterns, not a finding):</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> For example, where `employees` would be low, it may not have been given (it</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> can feel like an admission), or the measurement may not detect values that</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> low. That would be MNAR: the gaps depend on the missing values themselves.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> A column you didn't record that drives the gaps would look the same. Check</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> whether this fits how your data were collected.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Tip: this story would be clearer if missr knew what your columns mean. Tell</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> it what each one records, for example:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   missr(data, model = TRUE, labels = c(employees = "..."))</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> with the question or measurement in place of each "..." (e.g. "Works full</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> time"). If your data come from SPSS or Stata, read them with</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> haven::read_sav() or haven::read_dta() instead: their labels come along and</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> missr uses them.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> What missr found:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1. `employees` is missing more often where `employees_last_year` is lower</span>
@@ -434,6 +513,21 @@ Statistics. 2023;51(5):2170-93. <a href="https://doi.org/10.1214/23-AOS2326" cla
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">res</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> MNAR in `employees` (confident): whether a value is missing depends on the</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> missing value itself.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> A likely story (a guess from the patterns, not a finding):</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> For example, where `employees` would be low, it may not have been given (it</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> can feel like an admission), or the measurement may not detect values that</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> low. That would be MNAR: the gaps depend on the missing values themselves.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> A column you didn't record that drives the gaps would look the same. Check</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> whether this fits how your data were collected.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Tip: this story would be clearer if missr knew what your columns mean. Tell</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> it what each one records, for example:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   missr(data, model = TRUE, labels = c(employees = "..."))</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> with the question or measurement in place of each "..." (e.g. "Works full</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> time"). If your data come from SPSS or Stata, read them with</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> haven::read_sav() or haven::read_dta() instead: their labels come along and</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> missr uses them.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   MCAR (Little's test):            not MCAR (p &lt; 0.001)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Gaps follow a recorded column:   yes (smallest adjusted p &lt; 0.001)</span>

@@ -71,6 +71,8 @@ An object of class `missr_mar`, a list with:
   `"instrument"`), `instrument`, `statistic` (z for the score test,
   likelihood ratio for the instrument test), `p_value`, `p_adjusted`
   (Holm), `power` (instrument test only), `conclusion` and `note`.
+  `conclusion` is "Not asked" for a column whose every gap is a question
+  not asked.
 
 - link:
 
@@ -87,6 +89,20 @@ An object of class `missr_mar`, a list with:
   A
   [`tibble::tibble()`](https://tibble.tidyverse.org/reference/tibble.html)
   of suggested instruments that were not used.
+
+- skips:
+
+  A
+  [`tibble::tibble()`](https://tibble.tidyverse.org/reference/tibble.html)
+  with one row per column with questions not asked (see "Before
+  testing"): `variable`, `asked_when` (the rule), `not_asked` (rows
+  where it was not asked) and `missing_answers` (gaps where it was
+  asked). Empty for most data.
+
+- assumptions:
+
+  What missr assumed about the data before testing, as lines of text,
+  printed with the result. Empty for most data.
 
 - alpha, instrument, verbose:
 

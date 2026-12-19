@@ -19,7 +19,7 @@ removed."><meta property="og:image" content="https://noahhellen.github.io/missr/
 
     <a class="navbar-brand me-2" href="../index.html">missr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.3.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.4.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -45,7 +45,7 @@ removed."><meta property="og:image" content="https://noahhellen.github.io/missr/
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Test whether missing data are missing not at random (MNAR)</h1>
-      <small class="dont-index">Source: <a href="https://github.com/NoahHellen/missr/blob/py-v2.3.1/R/mnar.R" class="external-link"><code>R/mnar.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/NoahHellen/missr/blob/main/R/mnar.R" class="external-link"><code>R/mnar.R</code></a></small>
       <div class="d-none name"><code>mnar.Rd</code></div>
     </div>
 
@@ -111,7 +111,8 @@ unclear.</p></dd>
 <code>test</code> (<code>"score"</code> or <code>"instrument"</code>), <code>instrument</code>, <code>statistic</code> (z for
 the score test, likelihood ratio for the instrument test), <code>p_value</code>,
 <code>p_adjusted</code> (Holm), <code>power</code> (instrument test only), <code>conclusion</code> and
-<code>note</code>.</p></dd>
+<code>note</code>. <code>conclusion</code> is "Not asked" for a column whose every gap is a
+question not asked.</p></dd>
 
 <dt>link</dt>
 <dd><p>A <code><a href="https://tibble.tidyverse.org/reference/tibble.html" class="external-link">tibble::tibble()</a></code> with one row per column with gaps:
@@ -122,6 +123,16 @@ gaps follow any fully recorded column, in a straight line or a curve.
 <dt>candidates</dt>
 <dd><p>A <code><a href="https://tibble.tidyverse.org/reference/tibble.html" class="external-link">tibble::tibble()</a></code> of suggested instruments that were
 not used.</p></dd>
+
+<dt>skips</dt>
+<dd><p>A <code><a href="https://tibble.tidyverse.org/reference/tibble.html" class="external-link">tibble::tibble()</a></code> with one row per column with questions
+not asked (see "Before testing"): <code>variable</code>, <code>asked_when</code> (the rule),
+<code>not_asked</code> (rows where it was not asked) and <code>missing_answers</code> (gaps
+where it was asked). Empty for most data.</p></dd>
+
+<dt>assumptions</dt>
+<dd><p>What missr assumed about the data before testing, as
+lines of text, printed with the result. Empty for most data.</p></dd>
 
 <dt>alpha, instrument, verbose</dt>
 <dd><p>The arguments used.</p></dd>

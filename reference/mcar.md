@@ -79,6 +79,18 @@ An object of class `missr_mcar`, a list with:
 
   The arguments used.
 
+- left_out:
+
+  Columns left out of the test because some of their gaps are questions
+  not asked (see "Before testing" in
+  [`mar()`](https://noahhellen.github.io/missr/reference/mar.md)). Empty
+  for most data.
+
+- assumptions:
+
+  What missr assumed about the data, as lines of text, printed with the
+  result. Empty for most data.
+
 ## Details
 
 This function reproduces the d^2 statistic in equation (5) from \[1\].
